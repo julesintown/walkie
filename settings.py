@@ -115,8 +115,8 @@ SCHEMA = [
             "neue Sessions.", AGENTS, restart=True),
     Setting("WALKIE_AGENT_2", "choice", "none", "general", "Zweitagent",
             "Kommt nur zum Zug, wenn du ihn ausdrücklich ansprichst (z. B. „frag Codex …“): "
-            "öffnet dafür eine neue Session. Nur Claude-Sessions kann der Begleiter danach "
-            "vorlesen und weiter ansprechen.",
+            "öffnet dafür eine neue Session. Claude-, Codex- und Antigravity-Sessions kann der "
+            "Begleiter danach vorlesen und weiter ansprechen.",
             [("none", "Keiner")] + [a for a in AGENTS if a[0] != "custom"]),
     Setting("WALKIE_AGENT_CMD", "str", "", "general", "Eigener Agent-Befehl",
             "Nur für „Eigener Befehl“, z. B. aider oder opencode.", restart=True),

@@ -66,7 +66,6 @@
  "Jede Antwort deiner Sessions vorlesen – auch auf getippte Nachrichten. Aus: nur kurze Ansagen, wenn etwas fertig ist.": "Read every answer of your sessions aloud – also to typed messages. Off: only short announcements when something is done.",
  "Keiner": "None",
  "Klettern & Fensterkanten": "Climbing & window edges",
- "Kommt nur zum Zug, wenn du ihn ausdrücklich ansprichst (z. B. „frag Codex …“): öffnet dafür eine neue Session. Nur Claude-Sessions kann der Begleiter danach vorlesen und weiter ansprechen.": "Only used when you address it explicitly (e.g. “ask Codex …”): opens a new session for it. The companion can only read aloud and keep talking to Claude sessions afterwards.",
  "Kopfhörer": "Headset",
  "Kopfhörertasten (macOS, Windows)": "Headset buttons (macOS, Windows)",
  "Kurze Hin-und-her-Runden werden nicht angesagt.": "Short back-and-forth turns are not announced.",
@@ -149,15 +148,7 @@
  "… bei Fehlern": "… on errors",
  "… wenn eine Session dich braucht": "… when a session needs you",
  "… wenn eine Session fertig ist": "… when a session is done",
- "Antigravity": "Antigravity",
- "Gemini": "Gemini",
- "Musik leiser beim Zuhören und Vorlesen (%)": "Lower music while listening and speaking (%)",
- "Andere Programme spielen so lange mit diesem Anteil ihrer Lautstärke weiter und danach wieder wie vorher. 100 = nicht leiser.": "Other apps keep playing at this share of their volume meanwhile and return to their previous volume afterwards. 100 = don’t lower.",
- "Ins Panel-Terminal über der Figur (braucht kitty und das Panel)": "To the panel terminal above the figure (needs kitty and the panel)",
- "Terminal als Panel über der Figur": "Terminal as a panel above the figure",
- "Nur Linux mit kitty: ein randloses Terminal direkt über der Figur statt eines normalen Terminalfensters.": "Linux with kitty only: a borderless terminal right above the figure instead of a normal terminal window.",
  "Leer = Walkie. Ordner mit AnimData.xml + *-Anim.png (siehe figures/CREDITS.md).": "Empty = Walkie. Folder with AnimData.xml + *-Anim.png (see figures/CREDITS.md).",
- "Jede Antwort deiner Sessions vorlesen – auch auf getippte Nachrichten. Aus: nur kurze Ansagen, wenn etwas fertig ist.": "Read every answer of your sessions aloud – also to typed messages. Off: only short announcements when something is done.",
  "Das Claude-Diktat gibt es nur mit Claude Code als Agent.": "Claude dictation is only available with Claude Code as the agent.",
  "Das Claude-Diktat braucht das Terminal-Panel über der Figur.": "Claude dictation needs the terminal panel above the figure.",
  "Das Claude-Diktat tippt nur ins eigene Panel-Terminal, nicht beim Weiterleiten an Sessions.": "Claude dictation only types into the own panel terminal, not when forwarding to sessions.",
@@ -168,5 +159,6 @@
  "Aussprache": "Pronunciation",
  "Wie die Stimme Wörter sprechen soll, z. B. Walkie=Uohki; Claude=[[klˈɔːd]] ([[…]] = Lautschrift). Gehen den eingebauten vor (deutsch: Walkie, Claude, Gemini).": "How the voice should say words, e.g. Walkie=Uohki; Claude=[[klˈɔːd]] ([[…]] = phonemes). They take precedence over the built-in ones (German: Walkie, Claude, Gemini).",
  "Stumm (nur die Figur)": "Muted (figure only)",
- "Kein Ton: keine Ansagen, keine vorgelesenen Antworten, keine Signaltöne und kein Zuhören von selbst. Per Taste reden geht weiter.": "No sound: no announcements, no answers read aloud, no beeps and no listening on its own. Talking by button still works."
+ "Kein Ton: keine Ansagen, keine vorgelesenen Antworten, keine Signaltöne und kein Zuhören von selbst. Per Taste reden geht weiter.": "No sound: no announcements, no answers read aloud, no beeps and no listening on its own. Talking by button still works.",
+ "Kommt nur zum Zug, wenn du ihn ausdrücklich ansprichst (z. B. „frag Codex …“): öffnet dafür eine neue Session. Claude-, Codex- und Antigravity-Sessions kann der Begleiter danach vorlesen und weiter ansprechen.": "Only used when you address it explicitly (e.g. “ask Codex …”): opens a new session for it. Walkie can then read Claude, Codex and Antigravity sessions aloud and keep talking to them."
 }
