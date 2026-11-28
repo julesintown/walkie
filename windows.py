@@ -347,5 +347,43 @@ def _type_here(pid, text):
     return 0 if ok else 4
 
 
+def foreground_pid():
+    """Windows: PID des Programms, dem das Fenster im Vordergrund gehört (sonst 0)."""
+    if sys.platform != "win32":
+        return 0
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(pid))
+        return int(pid.value)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
+def in_front(front, pids):
+    """Welche der Session-PIDs gehören zum Vordergrundprogramm front (es ist ihr Vorfahre,
+    z. B. das Terminal, in dem sie läuft)? Ein Prozess-Schnappschuss für alle."""
+    if not front or not pids or sys.platform != "win32":
+        return set()
+    try:
+        table = process_names()
+    except Exception:  # noqa: BLE001
+        return set()
+    out = set()
+    for pid in pids:
+        cur = pid
+        for _ in range(12):
+            if cur == front:
+                out.add(pid)
+                break
+            parent = table.get(cur, (0, ""))[0]
+            if not parent or parent == cur:
+                break
+            cur = parent
+    return out
+
+
 if __name__ == "__main__" and sys.argv[1:2] == ["type"]:
     sys.exit(_type_here(int(sys.argv[2]), sys.stdin.buffer.read().decode("utf-8")))

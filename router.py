@@ -22,7 +22,10 @@ may speak any language; write "message" in the user's language.
 
 Running coding-agent sessions (JSON):
 {sessions}
-("agent": the coding agent running in that session. The user may name it to pick the session;
+("window_in_front": the user is looking at this session's window right now – what they say
+usually belongs to it: a task, a follow-up or dictated text for it. Only when they clearly address
+you, another session or want something else (overview, new session) does it go elsewhere.
+"agent": the coding agent running in that session. The user may name it to pick the session;
 speech recognition often twists the names, e.g. "Agi", "AGY", "A G Y" or "Anti Gravity" for
 Antigravity, "Codecs" for Codex, "Cloud" for Claude.)
 ("read_aloud": what the assistant last read aloud to the user from that session, an answer or a
@@ -469,9 +472,17 @@ def _run(argv, **kw):
     return subprocess.run([exe, *argv[1:]], env=env, encoding="utf-8", errors="replace", **kw)
 
 
+def _agy_model(brain):
+    """Antigravity: im Menü gewähltes Modell fürs Denken (leer = agys Standard)."""
+    import settings
+    model = settings.get("WALKIE_AGY_MODEL").strip() if brain == "antigravity" else ""
+    return ["--model", model] if model else []
+
+
 def _print_mode(brain, prompt, env, cwd, timeout):
     """Antigravity (`agy -p`) and Gemini CLI (`gemini -p`): one prompt, plain text answer."""
-    r = _run([brain_bin(brain), "-p", prompt], capture_output=True, timeout=timeout,
+    r = _run([brain_bin(brain), "-p", prompt, *_agy_model(brain)], capture_output=True,
+             timeout=timeout,
              env=env, cwd=cwd, stdin=subprocess.DEVNULL)
     out = (r.stdout or "").strip()
     if r.returncode != 0 or not out:
@@ -590,6 +601,7 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
                                               if v.get("read_aloud_ts") else None),
                  "read_aloud": (v.get("read_aloud") or "")[-300:],
                  "in_conversation": k == thread,
+                 **({"window_in_front": True} if v.get("in_front") else {}),
                  **({"just_opened_empty": True} if v.get("just_opened") else {})}
              for k, v in sessions.items()}
     try:
@@ -737,6 +749,7 @@ def _self_agy(system, text, sid, env, cwd):
     stehen in der ersten Nachricht und bleiben in der Unterhaltung."""
     prompt = text if sid else f"{system}\n\n{text}"
     argv = [brain_bin("antigravity"), "-p", prompt, "--output-format", "json",
+            *_agy_model("antigravity"),
             *(["--conversation", sid] if sid else [])]
     r = _run(argv, capture_output=True, timeout=180, env=env, cwd=cwd, stdin=subprocess.DEVNULL)
     try:

@@ -257,6 +257,9 @@ SCHEMA = [
                  ("opus", "Opus")]),
     Setting("WALKIE_CODEX_MODEL", "str", "gpt-6-luna", "voice", "Codex-Modell fürs Denken",
             "Ein schnelles Codex-Modell, z. B. gpt-6-luna."),
+    Setting("WALKIE_AGY_MODEL", "str", "", "voice", "Antigravity-Modell fürs Denken",
+            "Leer = Antigravitys Standard. Schneller: ein Flash-Modell, z. B. "
+            "gemini-3.8-flash-low (Liste: agy models)."),
 ]
 BY_KEY = {s.key: s for s in SCHEMA}
 

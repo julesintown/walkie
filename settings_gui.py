@@ -1005,6 +1005,7 @@ class SettingsWindow(QWidget):
         self.setting_row(c, "WALKIE_BRAIN")
         self.setting_row(c, "WALKIE_SUMMARY_MODEL")
         self.setting_row(c, "WALKIE_CODEX_MODEL")
+        self.setting_row(c, "WALKIE_AGY_MODEL")
         self.setting_row(c, "WALKIE_AGENT_MODEL")
         pg.lay.addStretch(1)
         return pg

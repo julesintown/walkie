@@ -186,6 +186,21 @@ class SelfMemory(unittest.TestCase):
         self.assertEqual(calls[1][1:3], ["exec", "resume"])
         self.assertEqual(calls[1][-2:], ["t1", "-"])
 
+    def test_antigravity_model_from_settings(self):
+        calls = []
+
+        def fake_run(argv, **kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, stderr="", stdout=json.dumps(
+                {"conversation_id": "c1", "status": "SUCCESS", "response": "ok"}))
+        with patch.dict(os.environ, WALKIE_AGY_MODEL="gemini-flash"):
+            self.ask("antigravity", fake_run)
+        self.assertEqual(calls[0][-2:], ["--model", "gemini-flash"])
+        calls.clear()
+        with patch.dict(os.environ, WALKIE_AGY_MODEL=""):
+            self.ask("antigravity", fake_run)
+        self.assertNotIn("--model", calls[0])
+
     def test_lost_conversation_starts_a_new_one(self):
         calls = []
 

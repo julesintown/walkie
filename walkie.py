@@ -1905,6 +1905,9 @@ class Walkie(QWidget):
         self.silence_limit = silence or S.get("WALKIE_SILENCE")
         if self.device_stop.is_set() or (not prepared and (self.mic_owner or self.rec_proc)):
             return
+        if answer == TALK and not prepared:
+            import windows                       # welches Fenster hat der Nutzer gerade vor sich?
+            self.front_pid = windows.foreground_pid()
         self.answer_req = answer
         if self.whisper is not None and hasattr(self.whisper, "warm"):
             self.whisper.warm()                 # entladen (Leerlauf)? Lädt, während du sprichst
@@ -2852,6 +2855,15 @@ class Walkie(QWidget):
             for sid_, (ts, said) in self.read_aloud.items():
                 if sid_ in sessions:
                     sessions[sid_]["read_aloud_ts"], sessions[sid_]["read_aloud"] = ts, said
+            import windows                       # Fenster im Vordergrund -> diese Session
+            # nur PIDs dieses Systems (Claude in WSL meldet Linux-PIDs, Ordner beginnen mit /)
+            front = windows.in_front(getattr(self, "front_pid", 0),
+                                     {v["pid"] for v in sessions.values() if v.get("pid")
+                                      and not str(v.get("cwd") or "").startswith("/")})
+            fronts = [k for k, v in sessions.items() if v.get("pid") in front]
+            if len(fronts) == 1:                 # mehrere Tabs eines Terminals: unklar, weglassen
+                sessions[fronts[0]]["in_front"] = True
+                dbg(f"vorne: {sessions[fronts[0]].get('project') or fronts[0][:8]}")
             if getattr(self, "direct", None) not in sessions:
                 self.direct = None                     # Session des Direktmodus ist weg
             # verstehen statt blind weiterleiten: Ziel + aufgeräumter Auftrag (router.understand).

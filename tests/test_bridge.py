@@ -183,6 +183,16 @@ class RouterTest(unittest.TestCase):
         router.ask_model = down
         self.assertEqual(router.route("Mach die Tests grün", {})[0], "self")
 
+    def test_router_knows_which_session_window_is_in_front(self):
+        seen = []
+        router.ask_model = lambda prompt, *a, **k: seen.append(prompt) or '{"target": "self"}'
+        router.understand("Und mach das bitte auch für die zweite Datei",
+                          {"a": {"project": "shop", "agent": "antigravity", "in_front": True},
+                           "b": {"project": "api"}})
+        self.assertIn('"window_in_front": true', seen[0])
+        self.assertIn('"agent": "Antigravity"', seen[0])
+        self.assertEqual(seen[0].count("window_in_front\": true"), 1)
+
     def test_new_session_is_understood_without_running_sessions(self):
         router.ask_model = lambda *a, **k: ('{"target": "new", "explicit": true, '
                                             '"message": "Erzähl einen Witz"}')
