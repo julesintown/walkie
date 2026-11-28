@@ -126,6 +126,8 @@ SELF_SYSTEM = (
     "Markdown, ohne Links. Für aktuelle Fragen suchst du im Web und fasst "
     "das Wichtigste zusammen. Nur die Antwort selbst – keine Bemerkungen über Quellen-Formate, "
     "Werkzeuge oder deine Arbeitsweise. "
+    "Du führst keine Befehle aus, öffnest keine Programme oder Sessions und änderst keine "
+    "Dateien – das erledigt der Walkie selbst; antworte einfach. "
     "Die Spracherkennung kann sich verhört haben – deute unklare Wörter sinnvoll. "
     "Laufende Coding-Sessions des Nutzers: {sessions}"
 )
@@ -531,8 +533,8 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
     the model fails, the fast name/folder matching decides. last = (sid, ts) of the session the
     user addressed last; direct = session id of an active direct mode; agents = (primary label,
     secondary label or None). kind "new_secondary": a new session for the secondary agent."""
-    if not sessions and not history:
-        return "self", None, text                     # nichts zu routen, nichts zu berichten
+    # Auch ohne laufende Session das Modell fragen: „öffne eine neue Session …“ oder ein
+    # Projektordner muss erkannt werden, sonst antwortet der Walkie selbst darauf
     direct = direct if direct in sessions else None
     by_n = by_name(text, sessions)
     folder = by_folder(text)
@@ -541,6 +543,8 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
         else None
 
     def fast():                                       # without model: names and folders only
+        if not sessions and folder is None:
+            return "self", None
         if direct:
             return "session", direct
         if by_n:

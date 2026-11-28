@@ -119,6 +119,7 @@ SESSION_TTL = 3600        # Sessions ohne Ereignis so lange vergessen
 STUCK_AFTER = 900         # "denkt" ohne jedes Ereignis -> vermutlich abgestürzt
 KITTY_SOCK = f"unix:{os.environ.get('XDG_RUNTIME_DIR', '/tmp')}/walkie-kitty"
 VOICE_MARK = "🎤"
+SELF_FOLLOW_S = 600       # s: so lange gilt ein Gespräch mit dem Walkie selbst als laufend
 RING = QColor("#FF7A6B")
 WALKIE_NAME = S.get("WALKIE_NAME")
 SYSTEM_PROMPT = (
@@ -2867,14 +2868,26 @@ class Walkie(QWidget):
                 self.open_new_session(text, agent=S.get("WALKIE_AGENT"))
                 return
             self.bus.state.emit("idle")
-            if sid:                                    # der Router hat gleich mitgeantwortet
+            talking = time.time() - getattr(self, "self_ts", 0) < SELF_FOLLOW_S
+            if sid and not talking:                    # der Router hat gleich mitgeantwortet
+                # Schnellantwort ohne Gedächtnis: merken, damit die nächste Frage sie kennt
+                self.self_quick = (getattr(self, "self_quick", []) + [(text, str(sid))])[-3:]
+                self.self_ts = time.time()
                 self.say_q.put(sid)
                 return
+            # Laufendes Gespräch mit dem Walkie: keine Schnellantwort, sondern die fortgesetzte
+            # Unterhaltung – sonst wüsste er nicht, was er eben gesagt hat
             self.say_q.put(Speech("Moment, ich schaue nach."))
             started = time.monotonic()
-            answer = router.ask_self(spoken_prompt(text), RUN, WALKIE_NAME, sessions, env=clean_env(),
+            asked = spoken_prompt(text)
+            if getattr(self, "self_quick", None):
+                before = "\n".join(f"Nutzer: {q}\nDu: {a}" for q, a in self.self_quick)
+                asked = f"(Eben gesagt, zur Einordnung:\n{before})\n\n{asked}"
+                self.self_quick = []
+            answer = router.ask_self(asked, RUN, WALKIE_NAME, sessions, env=clean_env(),
                                      cwd=router.home_dir(), model=S.get("WALKIE_SELF_MODEL"),
                                      log=dbg)
+            self.self_ts = time.time()
             dbg(f"selbst: {time.monotonic() - started:.1f} s, {len(answer)} Zeichen")
             self.bus.state.emit("idle")
             self.say_q.put(answer or Speech("Darauf habe ich gerade keine Antwort."))

@@ -178,7 +178,16 @@ class RouterTest(unittest.TestCase):
         self.assertIsNone(router.by_name("Wie spät ist es?", self.S))
 
     def test_no_sessions_means_self_without_model(self):
+        def down(*a, **k):
+            raise RuntimeError("kein Modell")
+        router.ask_model = down
         self.assertEqual(router.route("Mach die Tests grün", {})[0], "self")
+
+    def test_new_session_is_understood_without_running_sessions(self):
+        router.ask_model = lambda *a, **k: ('{"target": "new", "explicit": true, '
+                                            '"message": "Erzähl einen Witz"}')
+        self.assertEqual(router.understand("Starte mal eine neue Session und erzähl mir einen "
+                                           "Witz", {})[0], "new")
 
     def test_model_judges_explicit_new_session_in_any_language(self):
         answers = []
@@ -249,6 +258,7 @@ class RouterTest(unittest.TestCase):
             router.project_dirs = old
 
     def test_no_sessions_means_self(self):
+        router.ask_model = lambda *a, **k: '{"target": "self", "reply": ""}'
         self.assertEqual(router.route("Hallo", {}), ("self", None))
 
     def test_llm_failure_falls_back_to_latest(self):
