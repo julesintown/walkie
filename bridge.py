@@ -185,6 +185,8 @@ class Bridge:
                 s["cwd"] = data["cwd"]
             if data.get("pid"):
                 s["pid"] = int(data["pid"])               # zum Fenster-nach-vorne-Holen
+            if data.get("agent"):
+                s["agent"] = data["agent"]
             if data.get("event") == "prompt":           # der Nutzer hat sie angesprochen
                 s["user_ts"] = now
             if data.get("prompt"):
@@ -229,10 +231,28 @@ class Bridge:
 
     def active_sessions(self, max_age=90):
         """Sessions, die sich in den letzten max_age Sekunden gemeldet haben (jede Session
-        fragt alle 0,5 s ihr Postfach ab – geschlossene fallen so von selbst heraus)."""
+        fragt alle 0,5 s ihr Postfach ab – geschlossene fallen so von selbst heraus).
+        Agents ohne Plugin (Antigravity, Codex) melden sich nur bei Ereignissen: sie gelten
+        als aktiv, solange ihr Prozess läuft."""
         now = time.time()
         with self.lock:
-            return {k: dict(v) for k, v in self.sessions.items() if now - v["ts"] < max_age}
+            items = [(k, dict(v)) for k, v in self.sessions.items()]
+        return {k: v for k, v in items if now - v.get("ts", 0) < max_age
+                or (max_age <= 12 * 3600 and v.get("agent") not in (None, "claude")
+                    and self._alive(v.get("pid")))}
+
+    def _alive(self, pid, ttl=5.0):
+        """Läuft der Prozess pid noch? Kurz zwischengespeichert (wird oft gefragt)."""
+        if not pid:
+            return False
+        cache = self.__dict__.setdefault("_alive_cache", {})
+        hit = cache.get(pid)
+        if hit and time.time() - hit[0] < ttl:
+            return hit[1]
+        import windows
+        alive = windows.pid_alive(pid)
+        cache[pid] = (time.time(), alive)
+        return alive
 
     def touch(self, sid, project="", cwd="", thinks=False):
         """Lebenszeichen einer Session (Postfach-Abruf) – meldet sie auch nach einem Neustart

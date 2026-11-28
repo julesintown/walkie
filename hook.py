@@ -55,6 +55,8 @@ GEMINI_EVENTS = adapters.ADAPTERS["gemini"].event_map
 # Agents, deren Stop-Hook die Session mit einer gesprochenen Antwort fortsetzen kann
 # -> Wert der "decision", die das bewirkt
 REPLY_AGENTS = {"claude": "block", "antigravity": "continue"}
+# Agents ohne Plugin-Postfach -> Programmnamen ihres Prozesses (hook.py läuft als dessen Kind)
+CONSOLE_AGENTS = {"antigravity": ("agy",), "codex": ("codex",)}
 
 
 # ------------------------------------------------------------------ Transcripts
@@ -391,6 +393,17 @@ def main():
         out["reason"] = str(data["reason"])[:200]
     if data.get("cwd"):
         out["project"] = Path(str(data["cwd"])).name
+        out["cwd"] = str(data["cwd"])
+    if agent in CONSOLE_AGENTS and not data.get("pid"):
+        # Agent ohne Walkie-Plugin: seine PID, damit der Walkie sein Fenster findet, weiß, ob
+        # die Session noch läuft, und unter Windows Sätze in ihre Konsole schreiben kann
+        try:
+            import windows
+            pid = windows.agent_pid(CONSOLE_AGENTS[agent])
+        except Exception:  # noqa: BLE001
+            pid = 0
+        if pid:
+            out["pid"] = pid
     if event == "attention":
         out["detail"] = detail(data)
         inp = data.get("tool_input")

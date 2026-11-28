@@ -3029,6 +3029,22 @@ class Walkie(QWidget):
         if LINUX and agent == "codex" and self.term.codex_binding(sid) is not None:
             self.in_thread(self.deliver_terminal, text, None, sid)   # Walkie-Terminal: tippen
             return
+        pid = (self.bridge.sessions.get(sid) or {}).get("pid")
+        if sys.platform == "win32" and pid:
+            self.in_thread(self.type_into_session, sid, agent, pid, text)
+            return
+        self.not_delivered(sid, agent, text)
+
+    def type_into_session(self, sid, agent, pid, text):
+        """Windows: Satz in die Konsole der Session schreiben, als hätte man ihn getippt."""
+        import windows
+        if windows.type_into_console(pid, f"{VOICE_MARK} {spoken_prompt(text)}"):
+            dbg(f"an {agent}-session {sid[:8]}: in die Konsole geschrieben (pid {pid})")
+            return
+        dbg(f"an {agent}-session {sid[:8]}: Konsole (pid {pid}) nimmt nichts an")
+        self.not_delivered(sid, agent, text)
+
+    def not_delivered(self, sid, agent, text):
         self.bridge.dictations.add(LABELS.get(agent, agent), text)
         dbg(f"an {agent}-session {sid[:8]}: kein Postfach – als Entwurf gespeichert")
         self.in_thread(self.raise_session, sid, None, True)
