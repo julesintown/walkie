@@ -13,6 +13,7 @@ from dictations import Dictations
 
 import json
 import os
+import sys
 
 import queue
 import secrets
@@ -268,6 +269,9 @@ class Bridge:
             if project:
                 s["project"] = project
             if cwd:
+                if s.get("cwd") != cwd and sys.platform == "win32":
+                    import router                   # Claude-Plugin: läuft Claude in WSL?
+                    router.remember_claude_home(cwd)
                 s["cwd"] = cwd
 
     # ---------------- Postfach ----------------

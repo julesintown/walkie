@@ -219,6 +219,24 @@ class SelfMemory(unittest.TestCase):
         self.assertEqual(router._self_store(self.run)["claude"]["id"], "s-alt")
 
 
+class ClaudeHome(unittest.TestCase):
+    """Windows: Claude-Sessions in WSL bleiben in WSL, auch wenn ein anderes Denkmodell gewählt
+    ist und ein (nicht angemeldetes) Windows-Claude installiert ist."""
+
+    def test_sessions_seen_in_wsl_keep_claude_in_wsl(self):
+        import hook
+        with patch.object(hook, "RUN", Path(tempfile.mkdtemp())), \
+                patch.dict(os.environ, WALKIE_BRAIN="antigravity"), \
+                patch.object(router.sys, "platform", "win32"), \
+                patch.object(router, "wsl_claude_ok", lambda: True), \
+                patch("shutil.which", which_only("claude", "agy")):
+            self.assertFalse(router.claude_in_wsl())
+            router.remember_claude_home("/home/jules/walkie")
+            self.assertTrue(router.claude_in_wsl())
+            router.remember_claude_home(r"C:\Users\jules\shop")
+            self.assertFalse(router.claude_in_wsl())
+
+
 class AgentCommands(unittest.TestCase):
     def test_antigravity_can_open_a_session_with_a_task(self):
         argv = agents.Antigravity("", "whisper").new_session("fix the tests")

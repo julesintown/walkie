@@ -197,7 +197,30 @@ def claude_in_wsl():
     import settings
     if sys.platform != "win32" or not wsl_claude_ok():
         return False
-    return settings.get("WALKIE_BRAIN") == "claude-wsl" or not shutil.which("claude")
+    return (settings.get("WALKIE_BRAIN") == "claude-wsl" or not shutil.which("claude")
+            or claude_home() == "wsl")
+
+
+def claude_home():
+    """Wo die Claude-Sessions des Nutzers zuletzt liefen: "wsl", "windows" oder "" (unbekannt).
+    Der Walkie merkt es sich an ihren Ordnern (remember_claude_home) – unabhängig davon,
+    welches Denkmodell gewählt ist."""
+    from hook import RUN
+    try:
+        return (RUN / "claude-home").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def remember_claude_home(cwd):
+    from hook import RUN
+    home = "wsl" if str(cwd).startswith("/") else "windows"
+    if home != claude_home():
+        try:
+            RUN.mkdir(parents=True, exist_ok=True)
+            (RUN / "claude-home").write_text(home, encoding="utf-8")
+        except OSError:
+            pass
 
 
 _wsl_dirs = None

@@ -120,6 +120,8 @@ STUCK_AFTER = 900         # "denkt" ohne jedes Ereignis -> vermutlich abgestürz
 KITTY_SOCK = f"unix:{os.environ.get('XDG_RUNTIME_DIR', '/tmp')}/walkie-kitty"
 VOICE_MARK = "🎤"
 SELF_FOLLOW_S = 600       # s: so lange gilt ein Gespräch mit dem Walkie selbst als laufend
+SELF_ASK = "self-ask"     # „Anfrage“ für das Zuhören nach einer Frage des Walkies selbst
+SELF_REPLY_S = 360        # s: so lange nach dem Zuhören gilt das Gesagte als Antwort darauf
 RING = QColor("#FF7A6B")
 WALKIE_NAME = S.get("WALKIE_NAME")
 SYSTEM_PROMPT = (
@@ -1595,6 +1597,10 @@ class Walkie(QWidget):
         except RuntimeError as ex:
             notify(t("Huch, Fehler: {ex}", ex=ex))
             return
+        if AGENT.name == "claude" and conv and router.claude_in_wsl():
+            # Windows mit Claude in WSL: wie neue Sessions dort starten – das Windows-Claude ist
+            # meist nicht angemeldet. Fortsetzen, wenn es das Gespräch in WSL schon gibt.
+            argv, cwd = self.claude_wsl_terminal(conv), str(Path.home())
         # eigener Ordner (wie neue Sessions), nie das Home-Verzeichnis: dort fragt Claude bei
         # jedem Start nach Freigaben. Fortsetzen geht nur im selben Ordner -> mit gemerkt.
         dbg(f"terminal in {cwd}: {' '.join(argv)}")
@@ -2260,6 +2266,7 @@ class Walkie(QWidget):
             # Wort geht verloren). Die Aufnahme wird danach auf die Stelle vor dem „Okay“ gekürzt.
             rec, self.rec_proc = self.rec_proc, None
             self.answer_req = None
+            self.answer_done.set()
             cut = time.time() - self.rec_start >= TALK_MAX - 0.5
             self.set_state("thinking")
             owner, self.mic_owner = self.mic_owner, None
@@ -2272,6 +2279,7 @@ class Walkie(QWidget):
         self.set_state("thinking")
         if self.answer_req == TALK:
             self.answer_req = None
+            self.answer_done.set()
             cut = time.time() - self.rec_start >= TALK_MAX - 0.5
             if cut:
                 dbg("reden: zeitlimit erreicht – aufnahme abgeschnitten")
@@ -2461,6 +2469,8 @@ class Walkie(QWidget):
             self.codex_completed(ev, sid)
             return
         label = LABELS.get(ev.get("agent"), "Der Agent")
+        if sys.platform == "win32" and ev.get("agent") == "claude" and ev.get("cwd"):
+            router.remember_claude_home(ev["cwd"])     # Claude läuft in WSL oder unter Windows
         self.timeline.add(ev)
         self.remember_terminal_conversation(ev)
         dbg(f"ereignis {kind} {ev.get('project') or sid}"
@@ -2617,7 +2627,9 @@ class Walkie(QWidget):
                 waited += 0.3
             self.mic_cut = False
             try:
-                if isinstance(item, tuple):     # ("ask", req): Anfrage vorlesen + zuhören
+                if isinstance(item, tuple) and item[0] == "selfask":   # eigene Frage + zuhören
+                    self.ask_self_aloud(item[1])
+                elif isinstance(item, tuple):   # ("ask", req): Anfrage vorlesen + zuhören
                     self.ask_aloud(item[1])
                 elif self.announce_on:
                     self.speak(item)
@@ -2743,7 +2755,35 @@ class Walkie(QWidget):
 
     BUSY_WAIT_S = 20            # so lange auf ein belegtes Mikro warten, bevor die Frage still bleibt
 
+    def say_self(self, answer):
+        """Antwort des Walkies selbst vorlesen. Endet sie mit einer Frage, danach zuhören (wie
+        bei Fragen von Sessions, WALKIE_ANSWER_MODE) – die Antwort geht an sein Gespräch."""
+        from hook import ends_with_question
+        if isinstance(answer, str) and ends_with_question(answer):
+            self.say_q.put(("selfask", answer))
+        else:
+            self.say_q.put(answer)
+
+    def ask_self_aloud(self, text):
+        if self.announce_on and self.speak(text) is False and not self.mic_cut:
+            return                              # „Ruhe“ gedrückt: kein Mikro hinterher
+        if self.mic_cut or self.mic_taken or self.muted or self.whisper is None \
+                or S.get("WALKIE_ANSWER_MODE") != "auto":
+            return
+        self.answer_done.clear()
+        self.bus.ask.emit(SELF_ASK)
+        self.answer_done.wait(timeout=40)
+
     def listen_answer(self, req, waited=0.0):
+        if req == SELF_ASK:                     # Frage des Walkies selbst: frei antworten
+            if self.state == "listening" or self.mic_owner or self.rec_proc:
+                self.answer_done.set()
+                return
+            self.self_reply = time.time()
+            self.start_listening(silence=HEADSET_SILENCE, answer=TALK)
+            if self.state != "listening":
+                self.answer_done.set()
+            return
         dbg(f"zuhören von selbst: antwort auf {req} (versuch {self.pending.get(req, {}).get('tries', 0)})")
         if req not in self.pending or self.state == "listening":
             self.answer_done.set()
@@ -2766,6 +2806,9 @@ class Walkie(QWidget):
         cut: Aufnahme lief ins Zeitlimit – das wird angesagt, damit nichts still verloren geht.
         laps: Zeitmessung ab dem Loslassen (Laps), am Ende als eine Logzeile."""
         kind = "leer"
+        # Antwort auf eine Frage des Walkies selbst: gehört in sein Gespräch, kein Routing
+        replying = time.time() - getattr(self, "self_reply", 0) < SELF_REPLY_S
+        self.self_reply = 0
         try:
             # fast stumm: Whisper erfindet dann gern Sätze („Okay, wir werden das Set …“)
             text = None
@@ -2813,7 +2856,7 @@ class Walkie(QWidget):
                 self.direct = None                     # Session des Direktmodus ist weg
             # verstehen statt blind weiterleiten: Ziel + aufgeräumter Auftrag (router.understand).
             # Auch „zeig mir …“ und der Direktmodus („nur noch mit X“) entscheidet das Modell.
-            kind, sid, task = router.understand(
+            kind, sid, task = ("self", None, text) if replying else router.understand(
                 text, sessions, env=clean_env(), cwd=router.home_dir(),
                 model=S.get("WALKIE_SUMMARY_MODEL"), log=dbg,
                 last=getattr(self, "voice_target", None), direct=self.direct,
@@ -2873,7 +2916,7 @@ class Walkie(QWidget):
                 # Schnellantwort ohne Gedächtnis: merken, damit die nächste Frage sie kennt
                 self.self_quick = (getattr(self, "self_quick", []) + [(text, str(sid))])[-3:]
                 self.self_ts = time.time()
-                self.say_q.put(sid)
+                self.say_self(sid)
                 return
             # Laufendes Gespräch mit dem Walkie: keine Schnellantwort, sondern die fortgesetzte
             # Unterhaltung – sonst wüsste er nicht, was er eben gesagt hat
@@ -2888,9 +2931,9 @@ class Walkie(QWidget):
                                      cwd=router.home_dir(), model=S.get("WALKIE_SELF_MODEL"),
                                      log=dbg)
             self.self_ts = time.time()
-            dbg(f"selbst: {time.monotonic() - started:.1f} s, {len(answer)} Zeichen")
+            dbg(f"selbst: {time.monotonic() - started:.1f} s – {answer[:300]!r}")
             self.bus.state.emit("idle")
-            self.say_q.put(answer or Speech("Darauf habe ich gerade keine Antwort."))
+            self.say_self(answer or Speech("Darauf habe ich gerade keine Antwort."))
         except Exception as ex:  # noqa: BLE001
             dbg(f"reden: {ex!r}")
             self.bus.state.emit("idle")
@@ -3082,6 +3125,16 @@ class Walkie(QWidget):
                         'exec claude "$@"', "claude"]
             return [*argv, "--session-id", sid], str(Path.home())
         return [shutil.which("claude") or "claude", "--session-id", sid], (folder or default_cwd)
+
+    @staticmethod
+    def claude_wsl_terminal(sid):
+        """Kommandozeile fürs Terminalfenster des Walkies mit Claude in WSL: im Sessions-Ordner
+        des Walkies dort, dasselbe Gespräch fortsetzen oder es mit dieser ID beginnen."""
+        return ["wsl.exe", "--cd", "~", "-e", "bash", "-lc",
+                'd="$HOME/.local/share/walkie/sessions" && mkdir -p "$d" && cd "$d" && '
+                'if ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/projects/*/"$1".jsonl '
+                '>/dev/null 2>&1; then exec claude --resume "$1"; '
+                'else exec claude --session-id "$1"; fi', "claude", sid]
 
     def open_new_session(self, text, folder=None, agent="claude"):
         """Neue, sichtbare Session des eingestellten Agents öffnen. Claude meldet sich beim
