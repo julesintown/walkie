@@ -20,8 +20,11 @@ ROUTE_PROMPT = """You are the dispatcher of a voice assistant for programmers. T
 something through a headset. Speech recognition may mishear words: interpret generously. The user
 may speak any language; write "message" in the user's language.
 
-Running Claude Code sessions (JSON):
+Running coding-agent sessions (JSON):
 {sessions}
+("agent": the coding agent running in that session. The user may name it to pick the session;
+speech recognition often twists the names, e.g. "Agi", "AGY", "A G Y" or "Anti Gravity" for
+Antigravity, "Codecs" for Codex, "Cloud" for Claude.)
 ("read_aloud": what the assistant last read aloud to the user from that session, an answer or a
 question, "read_aloud_to_user_s_ago" seconds ago. The user often reacts to what they just heard.
 "just_opened_empty": the user just had this session opened without a task – their next task
@@ -126,6 +129,10 @@ SELF_SYSTEM = (
     "Die Spracherkennung kann sich verhört haben – deute unklare Wörter sinnvoll. "
     "Laufende Coding-Sessions des Nutzers: {sessions}"
 )
+
+
+AGENT_NAMES = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity",
+               "gemini": "Gemini CLI"}
 
 
 def _words(text):
@@ -546,7 +553,8 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
             f"project folder {folder.name}" + (f" (session {running[0]})" if running else
                                                " (no session)")
             if folder is not None else "none")
-    brief = {k: {"project": v.get("project"), "window_title": v.get("title") or "",
+    brief = {k: {"agent": AGENT_NAMES.get(v.get("agent") or "claude", v.get("agent")),
+                 "project": v.get("project"), "window_title": v.get("title") or "",
                  "topic": (v.get("first_prompt") or "")[:160],
                  "last_prompt": (v.get("prompt") or "")[:160],
                  "last_answer": (v.get("text") or "")[-200:],
