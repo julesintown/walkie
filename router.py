@@ -120,11 +120,11 @@ Answer ONLY with JSON, e.g. {{"target": "<session-id>", "message": "..."}},
 SELF_SYSTEM = (
     "Du bist {name}, ein kleiner Begleiter auf dem Desktop, mit dem man per Kopfhörer spricht. "
     "Deine Antworten werden vorgelesen: kurz (höchstens 4 Sätze), natürlich, in der Sprache des Nutzers, ohne "
-    "Markdown, ohne Links. Für aktuelle Fragen suchst du im Web (WebSearch/WebFetch) und fasst "
+    "Markdown, ohne Links. Für aktuelle Fragen suchst du im Web und fasst "
     "das Wichtigste zusammen. Nur die Antwort selbst – keine Bemerkungen über Quellen-Formate, "
     "Werkzeuge oder deine Arbeitsweise. "
     "Die Spracherkennung kann sich verhört haben – deute unklare Wörter sinnvoll. "
-    "Laufende Claude-Sessions des Nutzers: {sessions}"
+    "Laufende Coding-Sessions des Nutzers: {sessions}"
 )
 
 
@@ -630,41 +630,145 @@ def with_wording(message, spoken):
     return f"{message}\n\n(Spoken, per speech recognition: \"{spoken.strip()}\")"
 
 
-def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
-             log=lambda m: None):
-    """Antwort des Walkies selbst, mit Gedächtnis über eine fortgesetzte Unterhaltung."""
-    store = Path(run_dir) / "self-session"
+SELF_MAX_TURNS = 40        # danach eine frische Unterhaltung: der Kontext wächst nicht endlos
+SELF_MAX_AGE = 12 * 3600   # s ohne Wortwechsel: dann auch neu anfangen
+
+
+def _self_store(run_dir):
+    """Gesprächs-ID der eigenen Unterhaltung je Denkmodell: {brain: {id, turns, ts}}.
+    Die alte Datei self-session (nur eine Claude-ID) wird übernommen."""
+    base = Path(run_dir)
     try:
-        sid = store.read_text(encoding="utf-8").strip()
+        data = json.loads((base / "self-sessions.json").read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    try:
+        sid = (base / "self-session").read_text(encoding="utf-8").strip()
     except OSError:
         sid = ""
-    system = SELF_SYSTEM.format(name=name, sessions=", ".join(
-        s.get("project") or k[:8] for k, s in sessions.items()) or "keine")
-    order = brains(env)
-    if order and order[0] != "claude":
-        try:
-            return ask_model(f"{system}\n\n{text}", env, cwd, 120, log=log)
-        except Exception as ex:  # noqa: BLE001
-            log(f"self: {ex}")
-            return ""
+    return {"claude": {"id": sid, "turns": 0, "ts": time.time()}} if sid else {}
+
+
+def _self_save(run_dir, data):
+    base = Path(run_dir)
+    base.mkdir(parents=True, exist_ok=True)
+    tmp = base / "self-sessions.json.tmp"
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    tmp.replace(base / "self-sessions.json")
+
+
+def _self_claude(brain, system, text, sid, env, cwd, model):
+    """Claude: --resume hält den Verlauf, darf im Web recherchieren, sonst nichts."""
     args = ["--model", model, "--output-format", "json",
-            "--allowedTools", "WebSearch", "WebFetch",       # darf recherchieren, sonst nichts
-            "--append-system-prompt", system]
-    for attempt in ([*args, "--resume", sid] if sid else None, args):
-        if attempt is None:
-            continue
-        started = time.monotonic()
+            "--allowedTools", "WebSearch", "WebFetch",
+            "--append-system-prompt", system, *(["--resume", sid] if sid else [])]
+    data = json.loads(_claude(args, text, env, cwd, timeout=180,
+                              launcher=WSL_CLAUDE if brain == "claude-wsl" else None))
+    if data.get("is_error"):
+        raise RuntimeError(str(data.get("result") or "error")[:200])
+    return (data.get("result") or "").strip(), data.get("session_id") or sid
+
+
+def _self_codex(system, text, sid, env, cwd, model):
+    """Codex: `codex exec` bzw. `codex exec resume <id>`, nur lesend, ohne Walkie-notify;
+    Antwort und Thread-ID aus den JSONL-Ereignissen."""
+    opts = ["--skip-git-repo-check", "--json", *(["-m", model] if model else []),
+            "-c", 'sandbox_mode="read-only"', "-c", "notify=[]",
+            "-c", 'model_reasoning_effort="low"', "-c", 'web_search="live"',
+            "-c", f"developer_instructions={json.dumps(system)}"]
+    argv = [_codex_bin(), "exec", *(["resume", *opts, sid] if sid else opts), "-"]
+    r = _run(argv, input=text, capture_output=True, timeout=180, env=env, cwd=cwd)
+    thread, answer = sid, ""
+    for line in (r.stdout or "").splitlines():
         try:
-            data = json.loads(_claude(attempt, text, env, cwd, timeout=180))
-            log(f"self: claude {time.monotonic() - started:.1f} s")
-            if data.get("session_id"):
-                Path(run_dir).mkdir(parents=True, exist_ok=True)
-                store.write_text(data["session_id"], encoding="utf-8")
-            return (data.get("result") or "").strip()
-        except Exception as ex:  # noqa: BLE001 – z. B. alte Unterhaltung weg -> neu anfangen
-            log(f"self: claude {ex}")
+            ev = json.loads(line)
+        except ValueError:
             continue
-    return ""
+        if ev.get("type") == "thread.started":
+            thread = ev.get("thread_id") or thread
+        item = ev.get("item") or {}
+        if ev.get("type") == "item.completed" and item.get("type") == "agent_message":
+            answer = item.get("text") or answer
+    if r.returncode != 0 or not answer.strip():
+        lines = [ln for ln in (r.stderr or r.stdout or "").splitlines() if ln.strip()]
+        raise RuntimeError((lines[-1] if lines else f"exit {r.returncode}")[:200])
+    return answer.strip(), thread
+
+
+def _self_agy(system, text, sid, env, cwd):
+    """Antigravity: `agy -p … --output-format json [--conversation <id>]`. Die Anweisungen
+    stehen in der ersten Nachricht und bleiben in der Unterhaltung."""
+    prompt = text if sid else f"{system}\n\n{text}"
+    argv = [brain_bin("antigravity"), "-p", prompt, "--output-format", "json",
+            *(["--conversation", sid] if sid else [])]
+    r = _run(argv, capture_output=True, timeout=180, env=env, cwd=cwd, stdin=subprocess.DEVNULL)
+    try:
+        data = json.loads(re.search(r"\{.*\}", r.stdout or "", re.S).group(0))
+    except (AttributeError, ValueError):
+        data = {}
+    answer = (data.get("response") or "").strip()
+    if r.returncode != 0 or not answer or data.get("status", "SUCCESS") != "SUCCESS":
+        lines = [ln for ln in (r.stderr or r.stdout or "").splitlines() if ln.strip()]
+        raise RuntimeError((lines[-1] if lines else f"exit {r.returncode}")[:200])
+    return answer, data.get("conversation_id") or sid
+
+
+def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
+             log=lambda m: None):
+    """Antwort des Walkies selbst – mit Gedächtnis: Claude, Codex und Antigravity setzen je eine
+    eigene Unterhaltung fort (Gesprächs-ID in self-sessions.json). Nach SELF_MAX_TURNS
+    Wortwechseln oder SELF_MAX_AGE Pause beginnt eine neue, damit der Kontext begrenzt bleibt.
+    Andere Denkmodelle (Gemini, offene Session) antworten ohne Verlauf."""
+    import settings
+    sessions_line = ", ".join(s.get("project") or k[:8] for k, s in sessions.items()) or "keine"
+    system = SELF_SYSTEM.format(name=name, sessions=sessions_line)
+    store = _self_store(run_dir)
+    order = brains(env)
+    order.sort(key=lambda b: _brain_down.get(b, 0) > time.time())
+    for brain in order:
+        key = "claude" if brain == "claude-wsl" else brain
+        if key not in ("claude", "codex", "antigravity"):
+            continue
+        saved = store.get(key) or {}
+        fresh = (saved.get("turns", 0) >= SELF_MAX_TURNS
+                 or time.time() - saved.get("ts", 0) > SELF_MAX_AGE)
+        sid = "" if fresh else saved.get("id", "")
+        for attempt in ([sid, ""] if sid else [""]):    # alte Unterhaltung weg -> neu anfangen
+            started = time.monotonic()
+            # beim Fortsetzen ändert sich die Liste der Sessions: kurz mitgeben
+            said = f"(Laufende Sessions: {sessions_line})\n{text}" \
+                if attempt and key != "claude" else text
+            try:
+                if key == "claude":
+                    answer, new = _self_claude(brain, system, said, attempt, env, cwd, model)
+                elif key == "codex":
+                    answer, new = _self_codex(system, said, attempt, env, cwd,
+                                              settings.get("WALKIE_CODEX_MODEL"))
+                else:
+                    answer, new = _self_agy(system, said, attempt, env, cwd)
+            except Exception as ex:  # noqa: BLE001
+                log(f"self: {brain}{' (fortgesetzt)' if attempt else ''}: {ex}")
+                continue
+            log(f"self: {brain} {time.monotonic() - started:.1f} s"
+                f"{' (fortgesetzt)' if attempt else ' (neu)'}")
+            _brain_down.pop(brain, None)
+            if new:
+                store[key] = {"id": new, "ts": time.time(),
+                              "turns": (saved.get("turns", 0) if attempt else 0) + 1}
+                try:
+                    _self_save(run_dir, store)
+                except OSError as ex:
+                    log(f"self: {ex}")
+            if answer:
+                return answer
+        _brain_down[brain] = time.time() + BRAIN_PAUSE
+    try:                                                  # z. B. nur Gemini: ohne Verlauf
+        return ask_model(f"{system}\n\n{text}", env, cwd, 120, log=log)
+    except Exception as ex:  # noqa: BLE001
+        log(f"self: {ex}")
+        return ""
 
 
 def home_dir():

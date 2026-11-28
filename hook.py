@@ -5,7 +5,8 @@ Aufruf:
   hook.py <ready|prompt|tool|attention|ask|error|stop|end>   Claude-Code-Format (JSON auf stdin)
       ask  = PermissionRequest: wartet auf gesprochenes ja/nein/Option (Ausgabe: decision)
       stop = endet die Antwort mit einer Frage, wartet er auf eine gesprochene Antwort
-             und setzt die Session damit fort (Ausgabe: {"decision": "block", …})
+             und setzt die Session damit fort (Ausgabe: {"decision": "block", …};
+             bei Antigravity "continue")
   hook.py --plugin <…>        dasselbe aus dem Claude-Plugin (feuert in jeder Session)
   hook.py --plugin-codex <…>  dasselbe aus dem Codex-Plugin (Hook-Format wie bei Claude)
   hook.py codex '<json>'      Codex-'notify' (JSON als Argument)
@@ -51,6 +52,9 @@ ATTENTION_TYPES = {"agent_needs_input", "elicitation_dialog", "elicitation_url_d
 import adapters  # noqa: E402 – Ereignis-Übersetzung je Agent an einer Stelle
 AGY_EVENTS = adapters.ADAPTERS["antigravity"].event_map
 GEMINI_EVENTS = adapters.ADAPTERS["gemini"].event_map
+# Agents, deren Stop-Hook die Session mit einer gesprochenen Antwort fortsetzen kann
+# -> Wert der "decision", die das bewirkt
+REPLY_AGENTS = {"claude": "block", "antigravity": "continue"}
 
 
 # ------------------------------------------------------------------ Transcripts
@@ -408,7 +412,8 @@ def main():
     # Antwort endet mit einer Frage -> auf gesprochene Antwort warten und die Session damit
     # fortsetzen (Stop-Hook "decision: block"). Nicht in der eigenen Terminal-Session, die
     # hat ihren eigenen Sprachfluss.
-    reply = (event == "stop" and agent == "claude" and not own and ends_with_question(out["text"])
+    reply = (event == "stop" and agent in REPLY_AGENTS and not own
+             and ends_with_question(out["text"])
              and walkie_running()
              and setting("WALKIE_VOICE_REPLY") and setting("WALKIE_ANNOUNCE"))
     if reply:
@@ -424,7 +429,8 @@ def main():
     if req and reply:
         answer = wait_answer(req, setting("WALKIE_REPLY_WAIT"))
         if answer and answer.get("behavior") == "reply" and answer.get("text"):
-            print(json.dumps({"decision": "block", "reason": (
+            # Claude: "block" = nicht aufhören; Antigravity: "continue" (docs/hooks.md, Stop)
+            print(json.dumps({"decision": REPLY_AGENTS[agent], "reason": (
                 "Antwort des Nutzers auf deine Frage, per Sprache über den Walkie "
                 "(Spracherkennung, kann sich verhört haben): " + spoken_prompt(str(answer["text"])))},
                 ensure_ascii=False))

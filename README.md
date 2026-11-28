@@ -164,7 +164,10 @@ headphone keys are the better path there.
 
 **Agents:** `walkie agents` shows what Walkie can do with Claude Code, Codex, Antigravity, Gemini
 CLI or a custom command. Without Claude Code, Walkie thinks with whatever is installed (`codex`,
-`agy -p`, `gemini -p`), so voice chat also works with only Antigravity.
+`agy -p`, `gemini -p`), so voice chat also works with only Antigravity. With Claude, Codex and
+Antigravity, Walkie's own conversation keeps its memory (it continues one conversation per model and
+starts a fresh one after 40 exchanges or 12 hours of silence). Antigravity sessions that end with a
+question can be answered by voice, like Claude sessions.
 
 **Walkie on Windows, Claude Code in WSL** (e.g. in Windows Terminal): when no Walkie runs inside
 WSL, the plugin reports to the Walkie on Windows. WSL has to reach Windows at `127.0.0.1` for

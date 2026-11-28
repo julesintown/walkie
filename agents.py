@@ -220,7 +220,9 @@ class Antigravity(GlobalHooks):
         cmd = shell_join(HOOK)
         out = {}
         for ev in ("SessionStart", "PreInvocation", "Stop"):
-            out[ev] = [{"type": "command", "command": f"{cmd} agy {ev}", "timeout": 10}]
+            # Stop wartet ggf. auf eine gesprochene Antwort auf eine Frage (hook.py, „continue“)
+            out[ev] = [{"type": "command", "command": f"{cmd} agy {ev}",
+                        "timeout": ASK_TIMEOUT if ev == "Stop" else 10}]
         out["PostToolUse"] = [{"matcher": "*", "hooks": [
             {"type": "command", "command": f"{cmd} agy PostToolUse", "timeout": 10}]}]
         return out

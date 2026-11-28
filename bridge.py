@@ -242,6 +242,7 @@ class Bridge:
         with self.lock:
             s = self.sessions.setdefault(sid, {})
             s["ts"] = time.time()
+            s["inbox_ts"] = s["ts"]             # holt ihr Postfach ab (Claude-Plugin)
             if thinks:
                 s["think_ts"] = s["ts"]
             if project:
@@ -250,6 +251,11 @@ class Bridge:
                 s["cwd"] = cwd
 
     # ---------------- Postfach ----------------
+    def polls_inbox(self, sid, max_age=90):
+        """Holt Session sid ihr Postfach ab? (Nur das Claude-Plugin tut das.)"""
+        with self.lock:
+            return time.time() - (self.sessions.get(sid) or {}).get("inbox_ts", 0) < max_age
+
     def send(self, sid, text):
         """Gesprochenen Satz an Session sid schicken (der Mod holt ihn binnen ~0,5 s ab)."""
         return self.dictations.add(sid, text, pending=True)

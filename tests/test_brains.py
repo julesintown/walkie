@@ -2,6 +2,7 @@
 import os as _os, sys as _sys  # noqa: E401 – zuerst: nie in die echten Walkie-Ordner
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 import isolate  # noqa: E402,F401
+import json
 import os
 import subprocess
 import sys
@@ -140,6 +141,82 @@ class BrainOrder(unittest.TestCase):
         with patch("shutil.which", which_only()):
             with self.assertRaisesRegex(RuntimeError, "agy"):
                 router.ask_model("x", {"PATH": ""}, None, 5)
+
+
+class SelfMemory(unittest.TestCase):
+    """Der Walkie selbst merkt sich das Gespräch – mit jedem der großen Denkmodelle."""
+
+    def setUp(self):
+        self.run = Path(tempfile.mkdtemp())
+        router._brain_down.clear()
+
+    def ask(self, brain, fake_run, text="Wie heiße ich?"):
+        with patch.object(router, "brains", lambda env=None: [brain]), \
+                patch("subprocess.run", fake_run), \
+                patch("shutil.which", lambda name, path=None: f"/bin/{name}"):
+            return router.ask_self(text, self.run, "Walkie", {}, env={"PATH": "/bin"})
+
+    def test_antigravity_continues_its_conversation(self):
+        calls = []
+
+        def fake_run(argv, **kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, stderr="", stdout=json.dumps(
+                {"conversation_id": "c1", "status": "SUCCESS", "response": "Robert\n"}))
+        self.assertEqual(self.ask("antigravity", fake_run, "Ich bin Robert"), "Robert")
+        self.assertEqual(self.ask("antigravity", fake_run), "Robert")
+        self.assertNotIn("--conversation", calls[0])
+        self.assertIn("Walkie", calls[0][2], "Anweisungen in der ersten Nachricht")
+        self.assertEqual(calls[1][-2:], ["--conversation", "c1"])
+        self.assertNotIn("Du bist Walkie", calls[1][2], "nicht bei jeder Frage wiederholen")
+
+    def test_codex_resumes_its_thread(self):
+        calls = []
+
+        def fake_run(argv, **kw):
+            calls.append(argv)
+            out = "\n".join(json.dumps(e) for e in (
+                {"type": "thread.started", "thread_id": "t1"},
+                {"type": "item.completed", "item": {"type": "agent_message", "text": "Robert"}}))
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+        self.assertEqual(self.ask("codex", fake_run), "Robert")
+        self.assertEqual(self.ask("codex", fake_run), "Robert")
+        self.assertNotIn("resume", calls[0])
+        self.assertNotIn("--ephemeral", calls[0])
+        self.assertEqual(calls[1][1:3], ["exec", "resume"])
+        self.assertEqual(calls[1][-2:], ["t1", "-"])
+
+    def test_lost_conversation_starts_a_new_one(self):
+        calls = []
+
+        def fake_run(argv, **kw):
+            calls.append(argv)
+            if "--conversation" in argv:
+                return subprocess.CompletedProcess(argv, 1, stdout="", stderr="not found")
+            return subprocess.CompletedProcess(argv, 0, stderr="", stdout=json.dumps(
+                {"conversation_id": "neu", "status": "SUCCESS", "response": "Hallo"}))
+        router._self_save(self.run, {"antigravity": {"id": "alt", "turns": 3,
+                                                     "ts": __import__("time").time()}})
+        self.assertEqual(self.ask("antigravity", fake_run), "Hallo")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(router._self_store(self.run)["antigravity"],
+                         {**router._self_store(self.run)["antigravity"], "id": "neu", "turns": 1})
+
+    def test_long_conversation_is_started_fresh(self):
+        calls = []
+
+        def fake_run(argv, **kw):
+            calls.append(argv)
+            return subprocess.CompletedProcess(argv, 0, stderr="", stdout=json.dumps(
+                {"conversation_id": "neu", "status": "SUCCESS", "response": "ok"}))
+        router._self_save(self.run, {"antigravity": {
+            "id": "alt", "turns": router.SELF_MAX_TURNS, "ts": __import__("time").time()}})
+        self.ask("antigravity", fake_run)
+        self.assertNotIn("--conversation", calls[0])
+
+    def test_old_claude_session_file_is_kept(self):
+        (self.run / "self-session").write_text("s-alt", encoding="utf-8")
+        self.assertEqual(router._self_store(self.run)["claude"]["id"], "s-alt")
 
 
 class AgentCommands(unittest.TestCase):

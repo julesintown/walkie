@@ -497,13 +497,14 @@ class WalkieTest(unittest.TestCase):
                          {"behavior": "reply", "text": "Welches Modell denn?"},
                          "offene Frage: Rückfrage geht an die Session, nicht nochmal vorlesen")
 
-    def start_voice_hook(self, event, data, env):
+    def start_voice_hook(self, event, data, env, args=None):
         # The hook must see EOF before the test can answer its request. Use a file
         # for stdin so communicate() never tries to flush a closed pipe.
         with tempfile.TemporaryFile() as payload:
             payload.write(json.dumps(data).encode("utf-8"))
             payload.seek(0)
-            proc = subprocess.Popen([sys.executable, str(ROOT / "hook.py"), "--plugin", event],
+            proc = subprocess.Popen([sys.executable, str(ROOT / "hook.py"),
+                                     *(args or ["--plugin", event])],
                                     stdin=payload, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     encoding="utf-8", env=env)
 
@@ -600,6 +601,36 @@ class WalkieTest(unittest.TestCase):
             result, _ = self.ev.Walkie.interpret(p, "Abbrechen.", lambda s, t: {"decision": "pass"})
             self.b.write_answer(req, result)
             self.assertEqual(self.voice_hook_output(proc), "")
+        finally:
+            lock.close()
+
+    def test_voice_reply_to_antigravity_question(self):
+        """Antigravity wie Claude: Frage am Ende -> gesprochene Antwort setzt die Session fort,
+        im agy-Format (Stop-Hook "decision": "continue")."""
+        from hook import acquire_lock
+        import time
+        lock = acquire_lock()
+        self.assertIsNotNone(lock)
+        try:
+            self.b.announce_on = True
+            env = {k: v for k, v in os.environ.items() if k != "WALKIE_SESSION"}
+            proc = self.start_voice_hook("Stop", {
+                "conversationId": "A", "fullyIdle": True, "cwd": "/p/shop",
+                "prompt_response": "Der Test schlägt fehl.\n\nSoll ich ihn reparieren?"},
+                env, args=["agy", "Stop"])
+            for _ in range(100):
+                self.view()
+                if any("fragt:" in x["prompt"] for x in self.b.pending.values()):
+                    break
+                time.sleep(0.05)
+            (req, p), = self.b.pending.items()
+            self.assertEqual((p["kind"], p["session"]), ("reply", "A"))
+            result, _ = self.ev.Walkie.interpret(p, "Ok, mach das.",
+                                                lambda s, t: {"decision": "reply"})
+            self.b.write_answer(req, result)
+            out = json.loads(self.voice_hook_output(proc))
+            self.assertEqual(out["decision"], "continue")
+            self.assertIn("Ok, mach das.", out["reason"])
         finally:
             lock.close()
 
@@ -765,6 +796,25 @@ class WalkieTest(unittest.TestCase):
         self.assertNotIn(req, b.pending)
         b.prune_pending()                     # Mod-Fragen verfallen nicht
         b.bridge.events.queue.clear()
+
+    def test_sentence_for_antigravity_session_is_not_lost(self):
+        """Nur das Claude-Plugin holt das Postfach ab: ein Satz an eine agy-Session landet als
+        Entwurf, und der Walkie sagt es – statt still im Postfach zu verschwinden."""
+        b = self.b
+        b.sessions["AG"] = {"state": "idle", "ts": 0, "agent": "antigravity"}
+        b.raise_session = lambda *a, **k: True
+        self.said()
+        b.send_voice("AG", "Mach die Tests grün.")
+        self.assertEqual(b.bridge.take_inbox("AG"), [])
+        self.assertIn(("Antigravity", "Mach die Tests grün."),
+                      [tuple(r) for r in b.bridge.dictations.drafts()])
+        self.assertIn("walkie drafts", " ".join(map(str, self.said())))
+        # Claude-Session, die ihr Postfach abholt: wie bisher
+        b.sessions["CL"] = {"state": "idle", "ts": 0, "agent": "claude"}
+        b.bridge.touch("CL")
+        b.send_voice("CL", "Hallo")
+        self.assertEqual(b.bridge.take_inbox("CL"), ["Hallo"])
+        del b.sessions["AG"], b.sessions["CL"]
 
     def test_direct_mode_binds_the_mic_to_one_session(self):
         import queue

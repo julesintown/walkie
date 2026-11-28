@@ -137,5 +137,6 @@
  "Ich öffne eine neue Session in {folder}.": "Opening a new session in {folder}.",
  "Kein Terminal gefunden.": "No terminal found.",
  "Sprechen": "Speak",
- "Nach Fragen sofort zuhören": "Listen right after questions"
+ "Nach Fragen sofort zuhören": "Listen right after questions",
+ "In die {label}-Session kann ich nur Antworten auf ihre Fragen schicken. Dein Satz steht unter walkie drafts.": "I can only send answers to its questions into the {label} session. Your sentence is saved in walkie drafts."
 }

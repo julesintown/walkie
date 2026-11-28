@@ -169,6 +169,9 @@ dort sind die Kopfhörertasten der bessere Weg.
 **Agents:** `walkie agents` zeigt, was Walkie mit Claude Code, Codex, Antigravity, Gemini CLI
 oder einem eigenen Befehl kann. Ohne Claude Code denkt Walkie mit dem, was installiert ist
 (`codex`, `agy -p`, `gemini -p`) – so funktioniert der Sprachchat z. B. auch mit nur Antigravity.
+Mit Claude, Codex und Antigravity behält Walkies eigenes Gespräch sein Gedächtnis (eine fortgesetzte
+Unterhaltung je Modell, nach 40 Wortwechseln oder 12 Stunden Pause beginnt eine neue).
+Antigravity-Sessions, die mit einer Frage enden, lassen sich wie Claude-Sessions per Stimme beantworten.
 
 **Walkie auf Windows, Claude Code in WSL** (z. B. im Windows Terminal): Läuft in WSL kein
 eigener Walkie, meldet sich das Plugin beim Walkie auf Windows. Dafür muss WSL den Windows-Rechner

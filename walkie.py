@@ -3017,7 +3017,24 @@ class Walkie(QWidget):
         self.voice_target = (sid, time.time())
         self.focus_sid = sid
         self.jump_req = sid                         # (Hauptthread erledigt das in step())
+        agent = (self.sessions.get(sid) or {}).get("agent")
+        if agent and agent != "claude" and not self.bridge.polls_inbox(sid):
+            # Das Postfach holt nur das Claude-Plugin ab. Bei Codex/Antigravity läge der Satz
+            # dort für immer: lieber sagen, wo er steht, und das Fenster nach vorne holen.
+            self.undeliverable(sid, agent, text)
+            return
         self.bridge.send(sid, text)
+
+    def undeliverable(self, sid, agent, text):
+        if LINUX and agent == "codex" and self.term.codex_binding(sid) is not None:
+            self.in_thread(self.deliver_terminal, text, None, sid)   # Walkie-Terminal: tippen
+            return
+        self.bridge.dictations.add(LABELS.get(agent, agent), text)
+        dbg(f"an {agent}-session {sid[:8]}: kein Postfach – als Entwurf gespeichert")
+        self.in_thread(self.raise_session, sid, None, True)
+        self.say_q.put(Speech("In die {label}-Session kann ich nur Antworten auf ihre Fragen "
+                              "schicken. Dein Satz steht unter walkie drafts.",
+                              label=LABELS.get(agent, agent)))
 
     @staticmethod
     def claude_terminal(sid, folder, default_cwd):
