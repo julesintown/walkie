@@ -245,7 +245,9 @@ class Antigravity(GlobalHooks):
         self.install_hooks()
         if conversation:
             return [self.binary(), "--conversation", conversation]
-        return [self.binary(), "--continue"] if resume else [self.binary()]
+        # Ohne bekannte ID kein --continue: das nähme agys zuletzt benutztes Gespräch, oft ein
+        # Hintergrundaufruf des Walkies selbst (Router, eigenes Gespräch mit agy -p)
+        return [self.binary()]
 
     def command(self):
         self.install_hooks()

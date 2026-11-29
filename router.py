@@ -33,6 +33,11 @@ question, "read_aloud_to_user_s_ago" seconds ago. The user often reacts to what 
 "just_opened_empty": the user just had this session opened without a task – their next task
 usually belongs to it.)
 
+Your own conversation with the user (you, the assistant, answer small talk and general questions
+yourself): {own}
+("walkie_terminal" on a session: the terminal window the user opened from you for your main
+agent – a normal session like the others.)
+
 Project folders WITHOUT a running session: {folders}
 Project folders WITH a running session (a NEW session there only on explicit request, e.g. "a
 second session in walkie"): {busy_folders}
@@ -51,8 +56,9 @@ Targets:
   new session and ...", "let's do that in another window"); then set "explicit": true. A new
   topic alone is no reason. Add "agent": "secondary" only when the user explicitly names the
   secondary agent for it; otherwise "agent": "primary". A task the user explicitly gives to the
-  secondary agent by name ("ask <secondary agent> to ...") is also "new" with "explicit": true
-  and "agent": "secondary", because it has no running session. With secondary "none", never
+  secondary agent by name ("ask <secondary agent> to ...") goes to a running session of that
+  agent (see "agent") when one fits; only when none runs, it is "new" with "explicit": true and
+  "agent": "secondary". With secondary "none", never
   use "secondary". If the
   sentence belongs to one of the project folders without a session (speech recognition twists
   names, e.g. "shop front end" for "shop-frontend"), answer "new" with "folder": "<folder name>".
@@ -92,6 +98,15 @@ Targets:
   addressed last).
 
 Rules:
+- Short reactions without a topic of their own ("ok, let's do it", "yes", "go ahead", "and
+  what else?", "tell me more") continue the conversation the user was in MOST RECENTLY: compare
+  "said_s_ago" of your own conversation with "read_aloud_to_user_s_ago" / "addressed_by_user_s_ago"
+  of the sessions. If you yourself spoke last (e.g. you suggested something or asked), it is
+  "self"; if a session was read aloud last or is "in_conversation", it goes to that session.
+- A new everyday topic (weather, news, small talk, a general knowledge question) is "self",
+  even right after working with a session. A new piece of WORK (code, a project, files) that fits
+  no running session's topic goes to the session the user addressed last – unless they ask for a
+  new session; if two or more sessions or a new session seem equally plausible, use "ask".
 - Mentioning is not addressing. If a project name only occurs ("before I do X", "afterwards I
   test X", "like in X"), the sentence stays with the session that is "in_conversation". It goes
   to another session only if the user addresses it or gives it a task ("ask X ...", "tell X
@@ -560,13 +575,15 @@ def route(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: None,
 
 
 def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: None, last=None,
-               direct=None, agents=("Claude Code", None), history=False):
+               direct=None, agents=("Claude Code", None), history=False, own=None):
     """Understand speech instead of forwarding it blindly: -> (kind, target, task).
     kind: session · new · self · overview · show · direct · direct_end · ask · unclear. One model call
     decides by the rules in ROUTE_PROMPT, in any language. Names and folders are only hints; if
     the model fails, the fast name/folder matching decides. last = (sid, ts) of the session the
     user addressed last; direct = session id of an active direct mode; agents = (primary label,
-    secondary label or None). kind "new_secondary": a new session for the secondary agent."""
+    secondary label or None). kind "new_secondary": a new session for the secondary agent.
+    own = (what the assistant itself last said, ts) – its own conversation, so a short "ok, let's
+    do it" right after it spoke stays with it instead of going to a session."""
     # Auch ohne laufende Session das Modell fragen: „öffne eine neue Session …“ oder ein
     # Projektordner muss erkannt werden, sonst antwortet der Walkie selbst darauf
     direct = direct if direct in sessions else None
@@ -602,6 +619,7 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
                  "read_aloud": (v.get("read_aloud") or "")[-300:],
                  "in_conversation": k == thread,
                  **({"window_in_front": True} if v.get("in_front") else {}),
+                 **({"walkie_terminal": True} if v.get("walkie_terminal") else {}),
                  **({"just_opened_empty": True} if v.get("just_opened") else {})}
              for k, v in sessions.items()}
     try:
@@ -614,7 +632,8 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
                                           busy_folders=", ".join(taken) or "none",
                                           direct=f"active, session {direct}" if direct else "off",
                                           primary=agents[0], secondary=agents[1] or "none",
-                                          text=text.replace('"', "'"), hint=hint),
+                                          text=text.replace('"', "'"), hint=hint,
+                                          own=_own_brief(own)),
                         env, cwd, 20, claude_model=model, log=log)
         got = json.loads(re.search(r"\{.*\}", out, re.S).group(0))
         target = got.get("target")
@@ -667,6 +686,14 @@ def understand(text, sessions, env=None, cwd=None, model="haiku", log=lambda m: 
         log(f"router: {ex}")
     kind, target = fast()
     return kind, target, text
+
+
+def _own_brief(own):
+    """Was der Router über das eigene Gespräch des Walkies erfährt."""
+    if not own or not own[0] or not own[1]:
+        return "none so far"
+    return json.dumps({"you_said_last": str(own[0])[-300:],
+                       "said_s_ago": int(time.time() - own[1])}, ensure_ascii=False)
 
 
 def with_wording(message, spoken):

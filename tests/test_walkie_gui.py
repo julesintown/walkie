@@ -323,6 +323,38 @@ class WalkieTest(unittest.TestCase):
             self.assertEqual(raised, ["g1"])
             self.assertEqual(b.focus_sid, "g1", "danach geht Gesprochenes an sie")
 
+    def test_antigravity_sessions_from_the_event_file_are_known_to_routing(self):
+        b = self.b
+        b.bridge.sessions.pop("agy-1", None)
+        b.handle_lines(json.dumps({"event": "prompt", "agent": "antigravity", "session": "agy-1",
+                                   "project": "shop", "cwd": "/tmp/shop", "pid": os.getpid(),
+                                   "prompt": "Warenkorb bauen", "ts": time.time()}).encode() + b"\n")
+        self.assertIn("agy-1", b.bridge.active_sessions(), "Router und Menü sehen sie")
+        self.assertEqual(b.bridge.sessions["agy-1"]["agent"], "antigravity")
+        b.bridge.sessions.pop("agy-1", None)
+
+    def test_new_antigravity_session_becomes_the_conversation_partner(self):
+        b = self.b
+        b.voice_target = None
+        b.fresh_other = {"agent": "antigravity", "cwd": "/tmp/shop", "ts": time.time(), "title": "Warenkorb"}
+        b.adopt_fresh_other({"agent": "codex", "session": "c-1", "cwd": "/tmp/shop"})
+        self.assertIsNotNone(b.fresh_other, "anderer Agent: nicht sie")
+        b.adopt_fresh_other({"agent": "antigravity", "session": "agy-2", "cwd": "/tmp/shop/"})
+        self.assertEqual(b.voice_target[0], "agy-2")
+        self.assertIsNone(b.fresh_other)
+
+    def test_terminal_conversation_is_kept_per_agent(self):
+        b = self.b
+        (self.ev.RUN / b.TERMINAL_STATE).write_text(json.dumps({"agent": self.ev.AGENT.name, "id": "alt"}))
+        self.assertEqual(b.terminal_state()["id"], "alt", "alte Datei wird übernommen")
+        st = b.terminal_state()
+        st["id"] = "neu"
+        b.save_terminal_state(st)
+        data = json.loads((self.ev.RUN / b.TERMINAL_STATE).read_text())
+        data["by_agent"]["antigravity"] = {"agent": "antigravity", "id": "agy-conv"}
+        (self.ev.RUN / b.TERMINAL_STATE).write_text(json.dumps(data))
+        self.assertEqual(b.terminal_state()["id"], "neu", "ein anderer Agent überschreibt nichts")
+
     def test_figure_comes_back_after_resolution_change_or_minimize(self):
         from PyQt6.QtWidgets import QApplication
         b = self.b

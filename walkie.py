@@ -1579,19 +1579,30 @@ class Walkie(QWidget):
     # ---------------- Terminalfenster (Standard) ----------------
     TERMINAL_STATE = "terminal.json"
 
-    def terminal_state(self):
+    def _terminal_states(self):
         try:
-            st = json.loads((RUN / self.TERMINAL_STATE).read_text(encoding="utf-8"))
+            data = json.loads((RUN / self.TERMINAL_STATE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            st = {}
-        if st.get("agent") != AGENT.name:      # anderer Hauptagent: neues Gespräch
-            st = {"agent": AGENT.name}
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        if "by_agent" not in data:              # alte Datei: ein Platz für den damaligen Agent
+            data = {"by_agent": {data["agent"]: data} if data.get("agent") else {}}
+        return data
+
+    def terminal_state(self):
+        """Gespräch des Terminalfensters – je Agent gemerkt: wer den Hauptagent wechselt und
+        zurück, landet wieder im selben Gespräch statt in einem neuen."""
+        st = dict(self._terminal_states()["by_agent"].get(AGENT.name) or {})
+        st["agent"] = AGENT.name
         return st
 
     def save_terminal_state(self, st):
+        data = self._terminal_states()
+        data["by_agent"][AGENT.name] = dict(st, agent=AGENT.name)
         try:
             RUN.mkdir(parents=True, exist_ok=True)
-            (RUN / self.TERMINAL_STATE).write_text(json.dumps(st), encoding="utf-8")
+            (RUN / self.TERMINAL_STATE).write_text(json.dumps(data), encoding="utf-8")
         except OSError:
             pass
 
@@ -1685,8 +1696,12 @@ class Walkie(QWidget):
         conv = st.get("id")
         if AGENT.name == "claude":
             conv = conv or str(uuid.uuid4())
-            s = self.bridge.active_sessions().get(conv)
-            if s and s.get("pid") and windows.raise_pid(s["pid"], log=dbg):
+        if conv:                                 # schon offen (jeder Agent): nur nach vorne holen
+            active = self.bridge.active_sessions()
+            if conv in active and self.raise_session(conv, active, quiet=True):
+                return
+            if conv in active and AGENT.name != "claude":
+                notify(t("Das Terminal ist schon offen."))   # zweites Fenster desselben Gesprächs vermeiden
                 return
         proc = getattr(self, "agent_term", None)
         if proc is not None and proc.poll() is None and not paths.WIN \
@@ -2584,7 +2599,9 @@ class Walkie(QWidget):
     def handle_lines(self, data):
         for line in data.splitlines():
             try:
-                self.handle_event(json.loads(line))
+                ev = json.loads(line)
+                self.bridge.remember(ev)            # Antigravity/Codex/Gemini: sonst unsichtbar
+                self.handle_event(ev)
             except Exception as ex:  # noqa: BLE001 – ein kaputtes Ereignis darf nichts abschießen
                 dbg(f"ereignis übersprungen: {ex!r}")
 
@@ -2635,6 +2652,7 @@ class Walkie(QWidget):
             router.remember_claude_home(ev["cwd"])     # Claude läuft in WSL oder unter Windows
         self.timeline.add(ev)
         self.remember_terminal_conversation(ev)
+        self.adopt_fresh_other(ev)
         dbg(f"ereignis {kind} {ev.get('project') or sid}"
             + (f" req={ev['req']}" if ev.get("req") else ""))
         if kind != "attention" or not ev.get("req"):
@@ -2922,6 +2940,7 @@ class Walkie(QWidget):
         """Antwort des Walkies selbst vorlesen. Endet sie mit einer Frage, danach zuhören (wie
         bei Fragen von Sessions, WALKIE_ANSWER_MODE) – die Antwort geht an sein Gespräch."""
         from hook import ends_with_question
+        self.self_said, self.self_said_ts = str(answer), time.time()   # für den Router
         if isinstance(answer, str) and ends_with_question(answer):
             self.say_q.put(("selfask", answer))
         else:
@@ -3024,6 +3043,9 @@ class Walkie(QWidget):
             if len(fronts) == 1:                 # mehrere Tabs eines Terminals: unklar, weglassen
                 sessions[fronts[0]]["in_front"] = True
                 dbg(f"vorne: {sessions[fronts[0]].get('project') or fronts[0][:8]}")
+            own_term = self.terminal_state().get("id")
+            if own_term in sessions:
+                sessions[own_term]["walkie_terminal"] = True
             if getattr(self, "direct", None) not in sessions:
                 self.direct = None                     # Session des Direktmodus ist weg
             # verstehen statt blind weiterleiten: Ziel + aufgeräumter Auftrag (router.understand).
@@ -3033,7 +3055,8 @@ class Walkie(QWidget):
                 model=S.get("WALKIE_SUMMARY_MODEL"), log=dbg,
                 last=getattr(self, "voice_target", None), direct=self.direct,
                 agents=(agent_label(S.get("WALKIE_AGENT")), agent_label(S.get("WALKIE_AGENT_2"))),
-                history=bool(self.timeline.all()))
+                history=bool(self.timeline.all()),
+                own=(getattr(self, "self_said", ""), getattr(self, "self_said_ts", 0)))
             if laps:
                 laps.lap("router")
             dbg(f"router: {kind} {sid or ''}")
@@ -3374,10 +3397,35 @@ class Walkie(QWidget):
         title = " ".join(re.findall(r"[\w-]+", text)[:5]) or "Auftrag"
         dbg(f"neue {agent}-session in {cwd}: {title}")
         if paths.open_terminal(argv, cwd=cwd, title=f"{WALKIE_NAME}: {title}"):
+            # Ihre ID kennt erst ihr erstes Ereignis: dann gilt sie als Gesprächspartner (der
+            # nächste Satz gehört zu ihr), wie eine neue Claude-Session
+            self.fresh_other = {"agent": agent, "cwd": str(cwd), "ts": time.time(), "title": title}
             self.say_q.put(Speech("Ich öffne eine neue {label}-Session dafür.", label=label))
         else:
             self.bridge.dictations.add("Neue Session", text)
             self.say_q.put(Speech("Kein Terminal gefunden. Dein Diktat steht unter walkie drafts."))
+
+    def adopt_fresh_other(self, ev):
+        """Erstes Ereignis einer eben geöffneten Codex-/Antigravity-/Gemini-Session (gleicher
+        Agent, gleicher Ordner): mit ihr reden wir jetzt; sie bekommt den Titel des Auftrags."""
+        f = getattr(self, "fresh_other", None)
+        sid = ev.get("session")
+        if not f or not sid or ev.get("agent") != f["agent"]:
+            return
+        if time.time() - f["ts"] > self.FRESH_S:
+            self.fresh_other = None
+            return
+        if ev.get("cwd") and os.path.normcase(os.path.normpath(str(ev["cwd"]))) != \
+                os.path.normcase(os.path.normpath(f["cwd"])):
+            return
+        self.fresh_other = None
+        self.voice_target = (sid, time.time())
+        self.focus_sid = sid
+        with self.bridge.lock:
+            s = self.bridge.sessions.get(sid)
+            if s is not None and f.get("title"):
+                s.setdefault("title", f["title"])
+        dbg(f"neue {f['agent']}-session {sid[:8]} ist jetzt gesprächspartner")
 
     def deliver_to_new_session(self, sid):
         """Nur die für diesen Auftrag gestartete Session darf das Diktat übernehmen."""
@@ -4017,6 +4065,7 @@ def setup_plugins():
     """Walkie-Plugin in Claude Code und Codex eintragen (einmalig), damit sich auch selbst
     gestartete Sessions melden – wie die globalen Hooks bei Antigravity und Gemini."""
     import plugins
+    setup_second_agent_hooks()
     try:
         added = plugins.ensure(dbg)
     except Exception as ex:  # noqa: BLE001 – nie den Start stören
@@ -4026,6 +4075,23 @@ def setup_plugins():
         notify(t("{name} ist jetzt in {agents} eingetragen. Schon laufende Sessions verbinden "
                  "sich nach /reload-plugins, neue von selbst.", name=WALKIE_NAME,
                  agents=", ".join(added)))
+
+
+def setup_second_agent_hooks():
+    """Globale Hooks auch für den Zweitagenten (Antigravity, Gemini) aktuell halten – bisher nur
+    für den Hauptagent, sodass etwa agy-Sessions mit veralteten Hooks (zu kurze Wartezeit für
+    gesprochene Antworten) liefen. Nur, wenn der Agent installiert ist."""
+    import agents
+    key = (S.get("WALKIE_AGENT_2") or "").strip().lower()
+    cls = agents.AGENTS.get(key)
+    if not cls or key == AGENT.name or not hasattr(cls, "install_hooks"):
+        return
+    try:
+        a = cls(SYSTEM_PROMPT, STT_MODE)
+        if shutil.which(a.binary() if hasattr(a, "binary") else key):
+            a.install_hooks()
+    except Exception as ex:  # noqa: BLE001 – nie den Start stören
+        dbg(f"hooks {key}: {ex!r}")
 
 
 UPDATE_EVERY_S = 6 * 3600

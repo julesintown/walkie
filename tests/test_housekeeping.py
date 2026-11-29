@@ -107,7 +107,7 @@ class EventRotationTest(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp())
         events = tmp / "events.jsonl"
         seen = []
-        w = SimpleNamespace(ev_pos=0, ev_rotated=None, bridge=SimpleNamespace(events=__import__("queue").Queue()),
+        w = SimpleNamespace(ev_pos=0, ev_rotated=None, bridge=SimpleNamespace(events=__import__("queue").Queue(), remember=lambda ev: True),
                             handle_event=lambda ev: seen.append(ev["n"]))
         for name in ("handle_lines", "rotate_events", "drain_rotated", "poll_events"):
             setattr(w, name, getattr(walkie.Walkie, name).__get__(w))

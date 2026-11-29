@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { checkVoiceSubmission, confirmDelivery } from './session'
+import { checkVoiceSubmission, confirmDelivery, riskSubject } from './session'
 
 type Fetch = { url: string; init?: { method?: string; body?: string } }
 
@@ -277,4 +277,12 @@ test('claude -p (session.start nicht interaktiv): auch später keine Anmeldung',
   await $.session.start({ cwd: '/home/x/shop', surface: 'terminal', isInteractive: false })
   await $.tool.call({ tool: 'Read', file_path: '/x' } as never)
   expect(bodies(fetched, '/event')).toHaveLength(0)
+})
+
+test('Risiko-Prüfung bekommt den ganzen Befehl bzw. den vollen Pfad', () => {
+  const long = 'echo ' + 'a'.repeat(490) + ' && rm -rf /'
+  expect(riskSubject('Bash', { command: long })).toBe(long)
+  expect(riskSubject('PowerShell', { command: 'Remove-Item -Recurse -Force x' })).toBe('Remove-Item -Recurse -Force x')
+  expect(riskSubject('Edit', { file_path: '/home/u/.bashrc' })).toBe('/home/u/.bashrc')
+  expect(riskSubject('WebFetch', { url: 'https://x' })).toBe('')
 })

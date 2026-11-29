@@ -67,7 +67,8 @@ class ResumeTest(unittest.TestCase):
         self.assertEqual(c.terminal_command("t1", True)[1:], ["resume", "t1"])
         g = agents.Antigravity("", "whisper")
         with patch.object(agents.Antigravity, "install_hooks", return_value=True):
-            self.assertEqual(g.terminal_command(None, True)[1:], ["--continue"])
+            self.assertEqual(g.terminal_command(None, True)[1:], [],
+                             "kein --continue: träfe oft ein Hintergrundgespräch des Walkies")
             self.assertEqual(g.terminal_command("conv", True)[1:], ["--conversation", "conv"])
 
 

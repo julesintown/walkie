@@ -177,8 +177,16 @@ class Bridge:
 
     # ---------------- Ereignisse ----------------
     def on_event(self, data):
+        if self.remember(data):
+            self.events.put(data)
+
+    def remember(self, data):
+        """Session-Buchhaltung für ein Ereignis (Projekt, Ordner, PID, Agent, Thema) – auch für
+        Ereignisse, die nicht über HTTP kommen (Antigravity, Codex, Gemini schreiben über
+        hook.py nach events.jsonl). Nur was hier steht, sehen Router, „Zeig mir das“ und das
+        Menü „Terminal anzeigen“. -> False für Ereignisse ohne Session."""
         if not isinstance(data, dict) or not data.get("session"):
-            return
+            return False
         sid = str(data["session"])
         with self.lock:
             s = self.sessions.setdefault(sid, {})
@@ -200,7 +208,7 @@ class Bridge:
             if data.get("event") == "end":
                 self.sessions.pop(sid, None)
             self._save()
-        self.events.put(data)
+        return True
 
     # ---------------- Gedächtnis über Neustarts ----------------
     def _store(self):
