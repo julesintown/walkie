@@ -32,6 +32,7 @@ class DictationsClearTest(unittest.TestCase):
             self.assertEqual([r["text"] for r in store.clear()], ["eins", "zwei"])
             self.assertEqual(store.drafts(), [])
             self.assertIsNone(store.first("a"))
+            store.close()                      # Windows: offene Datei lässt sich nicht löschen
 
 
 class BridgeTest(unittest.TestCase):
