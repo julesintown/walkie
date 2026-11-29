@@ -3886,10 +3886,15 @@ def self_update(walkie):
                                **paths.no_window())
             while walkie.state != "idle" or walkie.pending:
                 time.sleep(5)                   # nie mitten in einem Gespräch neu starten
-            dbg("update: neu starten")
+            dbg("update: neu starten (überwacht – startet der neue Stand nicht, kommt der alte zurück)")
             import paths
             paths.HERE = HERE
-            paths.launch("cli.py", "restart")
+            guard = HERE / selfupdate.BACKUP_DIR / "selfupdate.py"
+            os.environ["WALKIE_UPDATE_LOG"] = str(RUN / "walkie.log")
+            if guard.is_file():
+                paths.launch(str(guard), "--guard", str(HERE))
+            else:
+                paths.launch("cli.py", "restart")
             return
         time.sleep(UPDATE_EVERY_S)
 

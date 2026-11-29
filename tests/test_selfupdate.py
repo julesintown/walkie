@@ -38,13 +38,24 @@ class SelfUpdateTest(unittest.TestCase):
             {"repo": "x/walkie", "branch": "main", "sha": OLD,
              "files": ["walkie.py", "weg.py", "requirements.txt", "bin/walkie.cmd"]}))
 
-    def fake_get(self, files):
+    def fake_get(self, files, commits=(NEW, OLD), ci=None):
+        """GitHub ohne Netz: commits neuester zuerst, ci {sha: [(status, conclusion), …]}
+        (Standard: alles grün)."""
+        ci = ci or {}
+        self.downloaded = []
+
         def get(url, timeout, accept=None):
+            if "/check-runs" in url:
+                sha = url.split("/commits/")[1].split("/")[0]
+                runs = ci.get(sha, [("completed", "success")])
+                return json.dumps({"check_runs": [{"status": a, "conclusion": b} for a, b in runs]}).encode()
             if "api.github.com" in url:
-                self.assertIn("/repos/x/walkie/commits/main", url)
-                return NEW.encode()
-            self.assertIn(f"codeload.github.com/x/walkie/zip/{NEW}", url)
-            return archive(files)
+                self.assertIn("/repos/x/walkie/commits?sha=main", url)
+                return json.dumps([{"sha": c} for c in commits]).encode()
+            sha = url.rsplit("/", 1)[1]
+            self.assertIn(f"codeload.github.com/x/walkie/zip/{sha}", url)
+            self.downloaded.append(sha)
+            return archive(files, sha)
         return patch.object(selfupdate, "_get", get)
 
     def test_git_checkout_is_never_touched(self):
@@ -89,6 +100,62 @@ class SelfUpdateTest(unittest.TestCase):
         with self.fake_get({"README.md": "kein walkie.py"}):
             self.assertIsNone(selfupdate.update(self.root, log=lambda m: None))
         self.assertEqual((self.root / "walkie.py").read_text(), "alt")
+
+    def test_only_commits_with_green_ci_are_installed(self):
+        newest, middle = "c" * 40, "d" * 40
+        new = {"walkie.py": "neu", "requirements.txt": "PyQt6"}
+        ci = {newest: [("in_progress", None)], middle: [("completed", "success"), ("completed", "skipped")]}
+        with self.fake_get(new, commits=(newest, middle, OLD), ci=ci):
+            res = selfupdate.update(self.root, log=lambda m: None)
+        self.assertEqual(res["sha"], middle, "läuft noch: den letzten grünen nehmen")
+        self.assertEqual(self.downloaded, [middle])
+
+    def test_red_or_missing_ci_installs_nothing(self):
+        for runs in ([("completed", "failure")], [], [("completed", "success"), ("completed", "cancelled")]):
+            with self.fake_get({"walkie.py": "neu"}, commits=(NEW, OLD), ci={NEW: runs}):
+                self.assertIsNone(selfupdate.update(self.root, log=lambda m: None), runs)
+            self.assertEqual((self.root / "walkie.py").read_text(), "alt")
+
+    def test_never_goes_back_behind_the_installed_commit(self):
+        older = "e" * 40
+        with self.fake_get({"walkie.py": "uralt"}, commits=(NEW, OLD, older),
+                           ci={NEW: [("completed", "failure")]}):
+            self.assertIsNone(selfupdate.update(self.root, log=lambda m: None))
+
+    def test_failed_start_rolls_back_and_skips_that_commit(self):
+        new = {"walkie.py": "kaputt", "requirements.txt": "PyQt6", "bin/walkie.cmd": "@echo off",
+               "neu.py": "x"}
+        with self.fake_get(new):
+            selfupdate.update(self.root, log=lambda m: None)
+        self.assertEqual((self.root / "walkie.py").read_text(), "kaputt")
+        backup = self.root / selfupdate.BACKUP_DIR
+        self.assertTrue((backup / "weg.py").is_file(), "Gelöschtes ist gesichert")
+        self.assertTrue((backup / "selfupdate.py").is_file() or not (self.root / "selfupdate.py").exists())
+        calls = []
+
+        def run(cmd, **kw):
+            calls.append(cmd[-1])
+            return __import__("subprocess").CompletedProcess(cmd, 1 if cmd[-1] == "restart" else 0, b"", b"")
+        with patch.object(selfupdate.subprocess, "run", run):
+            self.assertFalse(selfupdate.guard(self.root, python="py", log=lambda m: None))
+        self.assertEqual(calls, ["restart", "start"], "danach der alte Stand gestartet")
+        self.assertEqual((self.root / "walkie.py").read_text(), "alt")
+        self.assertEqual((self.root / "weg.py").read_text(), "alt")
+        self.assertFalse((self.root / "neu.py").exists())
+        self.assertEqual((self.root / "eigene-notiz.txt").read_text(), "vom Nutzer")
+        state = selfupdate.info(self.root)
+        self.assertEqual(state["sha"], OLD)
+        self.assertIn(NEW, state["skip"])
+        with self.fake_get(new):                 # derselbe Commit nie wieder
+            self.assertIsNone(selfupdate.update(self.root, log=lambda m: None))
+
+    def test_successful_start_keeps_the_update(self):
+        with self.fake_get({"walkie.py": "neu"}):
+            selfupdate.update(self.root, log=lambda m: None)
+        with patch.object(selfupdate.subprocess, "run",
+                          lambda cmd, **kw: __import__("subprocess").CompletedProcess(cmd, 0, b"", b"")):
+            self.assertTrue(selfupdate.guard(self.root, python="py", log=lambda m: None))
+        self.assertEqual((self.root / "walkie.py").read_text(), "neu")
 
     def test_paths_leaving_the_folder_are_refused(self):
         with self.assertRaises(ValueError):
