@@ -86,6 +86,11 @@ class RiskTest(unittest.TestCase):
         self.assertTrue(risky("mcp__asana__delete_task", ""))
         self.assertTrue(risky("mcp__slack__send_message", ""))
         self.assertIsNone(risky("mcp__asana__get_tasks", ""))
+        for harmless in ("mcp__github__list_releases", "mcp__x__get_push_status",
+                         "mcp__gh__search_posts", "mcp__x__select_dropdown", "mcp_postgres_query"):
+            self.assertIsNone(risky(harmless, ""), harmless)
+        self.assertTrue(risky("mcp__x__deleteTask", ""))
+        self.assertTrue(risky("mcp_slack_send_message", ""))
         self.assertIsNone(risky("WebFetch", "https://x"))
 
     def test_codes_are_two_digit_and_distinct_sounding(self):

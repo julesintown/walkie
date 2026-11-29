@@ -29,7 +29,7 @@ class DictationsTest(unittest.TestCase):
         d = Dictations(self.tmp)
         d.add("a", "alt", pending=True)
         with d.connect() as db:
-            db.execute("UPDATE prompts SET ts=?", (time.time() - 30 * 24 * 3600,))
+            db.execute("UPDATE prompts SET ts=?", (time.time() - 40 * 24 * 3600,))
         d.add("a", "frisch", pending=True)
         self.assertEqual(d.prune(), 1)
         self.assertEqual(d.first("a")["text"], "frisch")

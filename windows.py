@@ -194,6 +194,11 @@ def _raise_windows(chain):
     return True
 
 
+TERMINAL_HOSTS = {"windowsterminal", "openconsole", "conhost", "wezterm-gui", "alacritty",
+                  "mintty", "tabby", "hyper", "kitty", "warp", "cmd", "powershell", "pwsh", "wsl",
+                  "wslhost", "ubuntu", "debian", "conemu64", "conemu"}
+
+
 def raise_title(names, log=lambda m: None):
     """Windows: das vorderste sichtbare Fenster (auch minimiert), dessen Titel einen der names
     enthält, nach vorne holen. Für Sessions, deren PID kein Windows-Prozess ist (Claude in WSL)
@@ -202,6 +207,10 @@ def raise_title(names, log=lambda m: None):
         return False
     wanted = [n.lower() for n in names if n and len(n) >= 3]
     if not wanted:
+        return False
+    try:
+        table = process_names()
+    except Exception:  # noqa: BLE001
         return False
     import ctypes
     from ctypes import wintypes
@@ -221,7 +230,9 @@ def raise_title(names, log=lambda m: None):
         pid = wintypes.DWORD()
         user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
         title = buf.value.lower()
-        if pid.value != own and any(w in title for w in wanted):
+        exe = table.get(pid.value, (0, ""))[1].removesuffix(".exe")
+        # nur Terminalfenster: sonst käme ein Editor oder Browser mit dem Projektnamen im Titel
+        if pid.value != own and exe in TERMINAL_HOSTS and any(w in title for w in wanted):
             found.append(hwnd)                  # EnumWindows: vorderstes zuerst
         return True
     user32.EnumWindows(each, 0)

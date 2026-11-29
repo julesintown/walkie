@@ -1,4 +1,4 @@
-"""Durable FIFO of dictated prompts. Only a confirmed delivery removes the text.
+"""Durable FIFO of dictated prompts. Only a confirmed delivery removes the text – or old age:
 
 One connection for the whole process (the bridge polls this twice a second per session), guarded
 by a lock; the table is created once. Every row carries the time it was added, and prune()
@@ -12,8 +12,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-MAX_AGE_S = 14 * 24 * 3600
-MAX_ROWS = 500
+MAX_AGE_S = 30 * 24 * 3600
+MAX_ROWS = 1000
 
 
 class Dictations:

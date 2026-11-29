@@ -92,11 +92,13 @@ PATHS = [
      "ändert die Rechte des Agenten"),
 ]
 
-# MCP-Werkzeuge: riskant nach dem Namen
+# MCP-Werkzeuge: riskant nach dem Verb im Namen (ganzes Wort: list_releases, get_push_status,
+# select_dropdown sind harmlos)
 MCP = [
-    (r"(delete|remove|destroy|drop|purge|wipe|erase|trash|archive)", "löscht etwas über ein MCP-Werkzeug"),
-    (r"(send|post|publish|deploy|merge|push|release|transfer|pay|invite|share)",
-     "wirkt über ein MCP-Werkzeug nach außen"),
+    ({"delete", "remove", "destroy", "drop", "purge", "wipe", "erase", "trash", "archive"},
+     "löscht etwas über ein MCP-Werkzeug"),
+    ({"send", "post", "publish", "deploy", "merge", "push", "release", "transfer", "pay", "invite",
+      "share"}, "wirkt über ein MCP-Werkzeug nach außen"),
 ]
 
 SHELL_TOOLS = {"bash", "powershell", "shell", "local_shell", "exec_command", "shell_command",
@@ -106,7 +108,6 @@ FILE_TOOLS = {"write", "edit", "multiedit", "notebookedit", "write_file", "edit_
 _RULES = [(re.compile(p, re.I), why) for p, why in RULES]
 _CRITICAL = [(re.compile(p, re.I), why) for p, why in CRITICAL]
 _PATHS = [(re.compile(p, re.I), why) for p, why in PATHS]
-_MCP = [(re.compile(p, re.I), why) for p, why in MCP]
 
 
 def kind(tool):
@@ -133,6 +134,23 @@ def _check(rules, tool, detail):
     return None
 
 
+def _words_of(name):
+    """delete_task, deleteTask, delete-task -> ["delete", "task"]"""
+    name = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name)
+    return [w for w in re.split(r"[_\-.\s]+", name.lower()) if w]
+
+
+def _mcp_risk(tool):
+    if "__" in tool:                       # mcp__server__delete_task: das Verb steht vorne
+        words = _words_of(tool.split("__")[-1])[:1]
+    else:                                  # Gemini: mcp_server_tool – Server und Werkzeug vermengt
+        words = _words_of(tool)[1:]
+    for verbs, why in MCP:
+        if any(w in verbs for w in words):
+            return why
+    return None
+
+
 def risky(tool, detail):
     k = kind(tool)
     if k == "file":
@@ -142,11 +160,7 @@ def risky(tool, detail):
                 return why
         return None
     if k == "mcp":
-        action = str(tool).split("__")[-1]          # mcp__server__delete_task -> delete_task
-        for rx, why in _MCP:
-            if rx.search(action):
-                return why
-        return None
+        return _mcp_risk(str(tool))
     return _check(_RULES, tool, detail)
 
 

@@ -1698,7 +1698,7 @@ class Walkie(QWidget):
             conv = conv or str(uuid.uuid4())
         if conv:                                 # schon offen (jeder Agent): nur nach vorne holen
             active = self.bridge.active_sessions()
-            if conv in active and self.raise_session(conv, active, quiet=True):
+            if conv in active and self.raise_session(conv, active, quiet=True, by_title=False):
                 return
             if conv in active and AGENT.name != "claude":
                 notify(t("Das Terminal ist schon offen."))   # zweites Fenster desselben Gesprächs vermeiden
@@ -2580,6 +2580,7 @@ class Walkie(QWidget):
                 self.handle_event(ev)
             except Exception as ex:  # noqa: BLE001
                 dbg(f"ereignis übersprungen: {ex!r}")
+        self.drain_rotated()                        # auch, solange noch keine neue Datei da ist
         try:
             with open(EVENTS, "rb") as f:
                 f.seek(0, os.SEEK_END)
@@ -2592,7 +2593,6 @@ class Walkie(QWidget):
         cut = data.rfind(b"\n") + 1               # nur vollständige Zeilen
         self.ev_pos += cut
         self.handle_lines(data[:cut])
-        self.drain_rotated()
         if self.ev_pos >= EVENTS_ROTATE and cut == len(data):
             self.rotate_events()
 
@@ -3219,12 +3219,12 @@ class Walkie(QWidget):
             return vt[0]
         return router.latest(self.bridge.active_sessions())
 
-    def raise_session(self, sid, sessions=None, quiet=False):
+    def raise_session(self, sid, sessions=None, quiet=False, by_title=True):
         import windows
         sessions = sessions or self.bridge.active_sessions()
         s = sessions.get(sid or "", {})
         ok = bool(s.get("pid")) and windows.raise_pid(s["pid"], log=dbg)
-        if not ok and sid and s:                    # Windows: PID aus WSL, Konsole ohne Fenster
+        if not ok and sid and s and by_title:       # Windows: PID aus WSL, Konsole ohne Fenster
             ok = windows.raise_title([s.get("title") or "", s.get("project") or ""], log=dbg)
         dbg(f"fenster nach vorne: {sid and sid[:8]} pid={s.get('pid')} -> {ok}")
         if quiet:

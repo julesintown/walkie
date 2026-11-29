@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -37,6 +38,7 @@ PACKAGE_FILES = ("requirements.txt", "requirements-nodeps.txt")
 BACKUP_DIR = ".walkie-previous"          # der Stand vor dem letzten Update (für guard/rollback)
 CANDIDATES = 15                          # so viele neue Commits auf grüne CI prüfen
 OK_CONCLUSIONS = {"success", "skipped", "neutral"}
+RETRIES, RETRY_WAIT_S = 3, 15            # guard: so oft nachsehen, ob ein langsamer Start doch klappt
 
 
 def info(root=HERE):
@@ -245,10 +247,28 @@ def guard(root, python=None, log=print, timeout=180):
                            timeout=timeout, cwd=str(root), **_no_window())
         if r.returncode == 0:
             return True
-        log(f"update: Neustart gescheitert ({r.returncode}): "
+        log(f"update: Neustart meldet {r.returncode}: "
             f"{(r.stdout or b'').decode(errors='replace')[-300:]}")
     except (OSError, subprocess.TimeoutExpired) as ex:
-        log(f"update: Neustart gescheitert: {ex}")
+        log(f"update: Neustart meldet: {ex}")
+    # `cli.py start` gibt nach 20 s auf, auch wenn der Walkie noch hochfährt (erster Start nach
+    # neuen Paketen, kalter Start unter Windows): erst nachsehen, ob er doch läuft
+    for _ in range(RETRIES):
+        time.sleep(RETRY_WAIT_S)
+        try:
+            r = subprocess.run([py, str(root / "cli.py"), "start"], capture_output=True,
+                               timeout=timeout, cwd=str(root), **_no_window())
+            if r.returncode == 0:               # „läuft schon“ oder jetzt gestartet
+                log("update: läuft (startete nur langsam)")
+                return True
+        except (OSError, subprocess.TimeoutExpired) as ex:
+            log(f"update: Start meldet: {ex}")
+    # wirklich gescheitert: was noch halb läuft, beenden, dann den alten Stand zurück
+    try:
+        subprocess.run([py, str(root / "cli.py"), "stop"], capture_output=True, timeout=60,
+                       cwd=str(root), **_no_window())
+    except (OSError, subprocess.TimeoutExpired):
+        pass
     if rollback(root, log=log):
         subprocess.run([py, str(root / "cli.py"), "start"], capture_output=True, timeout=timeout,
                        cwd=str(root), **_no_window())

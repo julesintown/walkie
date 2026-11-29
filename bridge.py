@@ -225,6 +225,8 @@ class Bridge:
                 if time.time() - last < self.FORGET_AFTER_S:
                     s["seen_ts"] = last          # zuletzt gemeldet (fürs Aufräumen)
                     s["ts"] = 0                  # noch nicht wieder gemeldet
+                    if s.get("agent") not in (None, "claude"):
+                        s.pop("pid", None)       # PID könnte inzwischen ein anderer Prozess sein
                     self.sessions[sid] = s
         except (OSError, ValueError, AttributeError):
             pass

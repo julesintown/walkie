@@ -135,10 +135,11 @@ class SelfUpdateTest(unittest.TestCase):
 
         def run(cmd, **kw):
             calls.append(cmd[-1])
-            return __import__("subprocess").CompletedProcess(cmd, 1 if cmd[-1] == "restart" else 0, b"", b"")
-        with patch.object(selfupdate.subprocess, "run", run):
+            return __import__("subprocess").CompletedProcess(cmd, 0 if cmd[-1] == "stop" else 1, b"", b"")
+        with patch.object(selfupdate.subprocess, "run", run), patch.object(selfupdate, "RETRY_WAIT_S", 0):
             self.assertFalse(selfupdate.guard(self.root, python="py", log=lambda m: None))
-        self.assertEqual(calls, ["restart", "start"], "danach der alte Stand gestartet")
+        self.assertEqual(calls, ["restart", "start", "start", "start", "stop", "start"],
+                         "nachsehen, beenden, alten Stand starten")
         self.assertEqual((self.root / "walkie.py").read_text(), "alt")
         self.assertEqual((self.root / "weg.py").read_text(), "alt")
         self.assertFalse((self.root / "neu.py").exists())
@@ -148,6 +149,18 @@ class SelfUpdateTest(unittest.TestCase):
         self.assertIn(NEW, state["skip"])
         with self.fake_get(new):                 # derselbe Commit nie wieder
             self.assertIsNone(selfupdate.update(self.root, log=lambda m: None))
+
+    def test_slow_start_is_not_a_failure(self):
+        with self.fake_get({"walkie.py": "neu"}):
+            selfupdate.update(self.root, log=lambda m: None)
+        codes = iter([1, 1, 0])                  # restart gibt nach 20 s auf, dann „läuft schon“
+
+        def run(cmd, **kw):
+            return __import__("subprocess").CompletedProcess(cmd, next(codes), b"", b"")
+        with patch.object(selfupdate.subprocess, "run", run), patch.object(selfupdate, "RETRY_WAIT_S", 0):
+            self.assertTrue(selfupdate.guard(self.root, python="py", log=lambda m: None))
+        self.assertEqual((self.root / "walkie.py").read_text(), "neu")
+        self.assertNotIn("skip", selfupdate.info(self.root))
 
     def test_successful_start_keeps_the_update(self):
         with self.fake_get({"walkie.py": "neu"}):
