@@ -216,11 +216,17 @@ def autostart():
                      start_new_session=True)
 
 
+EVENTS_ABANDONED = 8_000_000     # so groß wird events.jsonl nur, wenn kein Walkie sie liest
+
+
 def emit(out):
     RUN.mkdir(parents=True, exist_ok=True)
     try:
-        if EVENTS.stat().st_size > 512_000:      # klein halten; der Begleiter liest nur neu
-            EVENTS.write_text("", encoding="utf-8")
+        # Kürzen übernimmt der Walkie, sobald er alles gelesen hat (rotate_events). Nur wenn er
+        # lange nicht läuft und die Datei trotzdem wächst: beiseitelegen statt leeren – ein
+        # gleichzeitiges Anhängen eines anderen Hooks geht so nicht verloren.
+        if EVENTS.stat().st_size > EVENTS_ABANDONED:
+            os.replace(EVENTS, EVENTS.with_name(EVENTS.name + ".old"))
     except OSError:
         pass
     line = (json.dumps(out, ensure_ascii=False) + "\n").encode("utf-8")

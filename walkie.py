@@ -439,9 +439,13 @@ class Bus(QObject):
     quit = pyqtSignal()              # `walkie stop` über die Brücke -> sauber beenden
     show = pyqtSignal()              # `walkie` bei laufendem Walkie -> Figur zeigen
     terminal = pyqtSignal()          # `walkie terminal` -> Terminalfenster des Agents
+    gui = pyqtSignal(object)         # Funktion aus einem Worker-Thread im GUI-Thread ausführen
 
 
 LOG = RUN / "walkie.log"
+EVENTS_ROTATE = 512_000          # events.jsonl ab dieser Größe (alles gelesen) beiseitelegen
+ANSWER_MAX_AGE_S = 3600          # Antwortdateien, die kein Hook mehr abholt
+READ_ALOUD_MAX_AGE_S = 12 * 3600
 
 
 RECENT = RUN / "recent"
@@ -837,6 +841,7 @@ class Walkie(QWidget):
         self.bridge.on_show = self.bus.show.emit           # `walkie` bei laufendem Walkie
         self.bridge.on_terminal = self.bus.terminal.emit   # `walkie terminal`
         self.bus.terminal.connect(self.show_terminal, Qt.ConnectionType.QueuedConnection)
+        self.bus.gui.connect(lambda fn: fn(), Qt.ConnectionType.QueuedConnection)
         self.look = (S.sprite_dir(), S.get("WALKIE_SCALE"))
         self.anim = Animator(SpriteSet(*self.look))
 
@@ -907,6 +912,7 @@ class Walkie(QWidget):
             QApplication.primaryScreen().virtualGeometry().width()))
 
         QTimer(self, timeout=self.refresh_panel).start(15000)
+        QTimer(self, timeout=lambda: self.in_thread(self.housekeeping)).start(10 * 60 * 1000)
         QTimer(self, timeout=self.step).start(33)
         QTimer(self, timeout=self.pick_target).start(WANDER_EVERY_MS)
         QTimer(self, timeout=self.poll_events).start(100)
@@ -1238,7 +1244,22 @@ class Walkie(QWidget):
         self.target_x = max(lo, min(self.target_x, hi))
 
     def refresh_panel(self):
-        """Fragt Plasma nach der unteren Leiste (die bei 'fit' mitwächst)."""
+        """Fragt Plasma nach der unteren Leiste (die bei 'fit' mitwächst) – im Hintergrund:
+        qdbus kann Sekunden brauchen, und der GUI-Thread darf dabei nicht stehen."""
+        if getattr(self, "_panel_busy", False):
+            return
+        self._panel_busy = True
+
+        def work():
+            try:
+                d = self.query_panel()
+            finally:
+                self._panel_busy = False
+            self.bus.gui.emit(lambda: self.apply_panel(d))
+        self.in_thread(work)
+
+    @staticmethod
+    def query_panel():
         script = ("var r=null;panels().forEach(function(p){if(p.location=='bottom')"
                   "r={h:p.height,len:p.length,align:p.alignment,mode:p.lengthMode}});"
                   "print(JSON.stringify(r))")
@@ -1250,8 +1271,11 @@ class Walkie(QWidget):
                                      capture_output=True, text=True, timeout=3).stdout
                 d = json.loads(out.strip() or "null")
                 break
-            except (FileNotFoundError, subprocess.TimeoutExpired, json.JSONDecodeError):
+            except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError):
                 d = None
+        return d
+
+    def apply_panel(self, d):
         if not d:
             self.panel = None
             return
@@ -2475,11 +2499,50 @@ class Walkie(QWidget):
             return
         cut = data.rfind(b"\n") + 1               # nur vollständige Zeilen
         self.ev_pos += cut
-        for line in data[:cut].splitlines():
+        self.handle_lines(data[:cut])
+        self.drain_rotated()
+        if self.ev_pos >= EVENTS_ROTATE and cut == len(data):
+            self.rotate_events()
+
+    def handle_lines(self, data):
+        for line in data.splitlines():
             try:
                 self.handle_event(json.loads(line))
             except Exception as ex:  # noqa: BLE001 – ein kaputtes Ereignis darf nichts abschießen
                 dbg(f"ereignis übersprungen: {ex!r}")
+
+    def rotate_events(self):
+        """events.jsonl kleinhalten, ohne etwas zu verlieren: alles gelesen -> umbenennen statt
+        leeren. Ein Hook, der die alte Datei gerade offen hat, hängt dort noch an; drain_rotated
+        liest das ein paar Sekunden lang nach. Neue Hooks schreiben in eine neue Datei."""
+        rotated = EVENTS.with_name(EVENTS.name + ".1")
+        try:
+            os.replace(EVENTS, rotated)
+        except OSError:
+            return                                  # Windows: gerade offen – nächstes Mal
+        self.ev_rotated = (rotated, self.ev_pos, time.time())
+        self.ev_pos = 0
+
+    def drain_rotated(self):
+        if not getattr(self, "ev_rotated", None):
+            return
+        path, pos, since = self.ev_rotated
+        try:
+            with open(path, "rb") as f:
+                f.seek(pos)
+                data = f.read()
+        except OSError:
+            data = b""
+        cut = data.rfind(b"\n") + 1
+        self.handle_lines(data[:cut])
+        if time.time() - since > 5:
+            self.ev_rotated = None
+            try:
+                path.unlink()
+            except OSError:
+                pass
+        else:
+            self.ev_rotated = (path, pos + cut, since)
 
     def handle_event(self, ev):
         if ev.get("event") == "delivery_delayed":
@@ -3588,6 +3651,27 @@ class Walkie(QWidget):
         if len(p["answers"]) < len(p["questions"]):
             return "next", Speech("Okay, {value}.", value=value)
         return {"behavior": "allow", "answers": dict(p["answers"])}, Speech("Okay, {value}.", value=value)
+
+    def housekeeping(self):
+        """Alle zehn Minuten (im Hintergrund): was über lange Laufzeit liegen bleibt, aufräumen –
+        vergessene Sessions der Brücke, alte Diktate, nie abgeholte Antwortdateien, alte
+        Vorlese-Notizen. Nichts davon darf mit der Laufzeit unbegrenzt wachsen."""
+        now = time.time()
+        for name, step in (("sessions", self.bridge.prune), ("diktate", self.bridge.dictations.prune)):
+            try:
+                n = step()
+                if n:
+                    dbg(f"aufgeräumt: {n} {name}")
+            except Exception as ex:  # noqa: BLE001 – Aufräumen darf nie stören
+                dbg(f"aufräumen {name}: {ex!r}")
+        try:
+            for f in ANSWERS.glob("*.json"):
+                if now - f.stat().st_mtime > ANSWER_MAX_AGE_S:
+                    f.unlink(missing_ok=True)
+        except OSError:
+            pass
+        for sid in [k for k, (ts, _) in list(self.read_aloud.items()) if now - ts > READ_ALOUD_MAX_AGE_S]:
+            self.read_aloud.pop(sid, None)
 
     def write_answer(self, req, answer):
         if self.bridge.resolve(req, answer):         # wartender Mod (Freigabe/Rückfrage)

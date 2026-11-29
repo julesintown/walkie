@@ -64,13 +64,20 @@ def install(log, run_dir=None, notify=None):
     if run_dir is not None and _crash_file is None:
         try:
             run_dir.mkdir(parents=True, exist_ok=True)
-            _crash_file = open(run_dir / "crash.log", "a", encoding="utf-8")  # noqa: SIM115
+            crash = run_dir / "crash.log"
+            try:                                  # nicht endlos wachsen: beim Start umbenennen
+                if crash.stat().st_size > CRASH_LOG_MAX:
+                    crash.replace(run_dir / "crash.log.1")
+            except OSError:
+                pass
+            _crash_file = open(crash, "a", encoding="utf-8")  # noqa: SIM115
             faulthandler.enable(_crash_file, all_threads=True)
         except (OSError, ValueError, RuntimeError):
             _crash_file = None
 
 
 HANG_SECONDS = 15
+CRASH_LOG_MAX = 1_000_000  # größer: beim nächsten Start nach crash.log.1
 RESTART_AFTER = 45        # so lange hängt der GUI-Thread, dann startet der Walkie sich neu
 _beat = None
 

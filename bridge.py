@@ -161,6 +161,7 @@ class Bridge:
         return port
 
     def stop(self):
+        self.dictations.close()
         try:
             os.remove(os.path.join(self.run, "server.json"))
         except OSError:
@@ -212,7 +213,9 @@ class Bridge:
             with open(self._store(), encoding="utf-8") as f:
                 data = json.load(f)
             for sid, s in data.items():
-                if time.time() - s.get("ts", 0) < 12 * 3600:
+                last = max(s.get("ts", 0), s.get("seen_ts", 0))
+                if time.time() - last < self.FORGET_AFTER_S:
+                    s["seen_ts"] = last          # zuletzt gemeldet (fürs Aufräumen)
                     s["ts"] = 0                  # noch nicht wieder gemeldet
                     self.sessions[sid] = s
         except (OSError, ValueError, AttributeError):
@@ -230,6 +233,29 @@ class Bridge:
             os.replace(tmp, self._store())
         except OSError:
             pass
+
+    FORGET_AFTER_S = 12 * 3600         # so lange bleibt eine stille Session in Erinnerung
+
+    def prune(self, now=None):
+        """Sessions vergessen, die sich seit FORGET_AFTER_S nicht gemeldet haben und deren
+        Prozess nicht mehr läuft (geschlossen, ohne dass ein „end“ ankam). -> Anzahl."""
+        now = time.time() if now is None else now
+        with self.lock:
+            items = list(self.sessions.items())
+        gone = [sid for sid, s in items
+                if now - max(s.get("ts", 0), s.get("seen_ts", 0), s.get("user_ts", 0)) > self.FORGET_AFTER_S
+                and not self._alive(s.get("pid"))]
+        with self.lock:
+            for sid in gone:
+                self.sessions.pop(sid, None)
+            cache = self.__dict__.get("_alive_cache") or {}
+            for pid in [p for p, (ts, _) in cache.items() if now - ts > 60]:
+                cache.pop(pid, None)
+        if gone:
+            self.saved = 0
+            with self.lock:
+                self._save()
+        return len(gone)
 
     def active_sessions(self, max_age=90):
         """Sessions, die sich in den letzten max_age Sekunden gemeldet haben (jede Session
