@@ -269,6 +269,29 @@ class WalkieTest(unittest.TestCase):
         b.decide_newest("allow")
         self.assertEqual(written, [("r1", {"behavior": "allow"})])
 
+    def test_key_decides_the_request_that_was_read_out(self):
+        b = self.b
+        b.say_q = __import__("queue").Queue()
+        written = []
+        b.write_answer = lambda req, ans: written.append((req, ans))
+        mk = lambda sid: {"session": sid, "who": sid, "tool": "Bash", "detail": "Tests",  # noqa: E731
+                          "command": "npm test", "questions": [], "answers": {}, "ts": 0}
+        b.pending = {"r1": mk("A"), "r2": mk("B")}
+        b.announced_req = "r1"                   # r1 vorgelesen, r2 kam still dazu
+        b.decide_newest("allow")
+        self.assertEqual(written, [("r1", {"behavior": "allow"})])
+        self.assertIn("r2", b.pending)
+        self.assertEqual(b.say_q.get_nowait(), "Okay, erlaubt.")
+        written.clear()
+        b.pending["r3"] = mk("C")                # zwei offen, keine gehört: erst vorlesen
+        b.decide_newest("allow")
+        self.assertEqual(written, [])
+        self.assertIn("mehrere Freigaben", b.say_q.get_nowait())
+        self.assertEqual(b.say_q.get_nowait(), ("ask", "r3"))
+        b.pending.pop("r3")                      # nur noch eine offen: die ist gemeint
+        b.decide_newest("deny")
+        self.assertEqual(written[0][0], "r2")
+
     def test_figure_comes_back_after_resolution_change_or_minimize(self):
         from PyQt6.QtWidgets import QApplication
         b = self.b
@@ -425,18 +448,25 @@ class WalkieTest(unittest.TestCase):
 
         def judge(decision, code_said=False):
             return lambda situation, said: (self.assertEqual(situation["confirmation_code"], 42)
+                                            or self.assertNotIn("detail", situation,
+                                                                "der Befehl darf das Modell nicht beeinflussen")
                                             or {"decision": decision, "code_said": code_said})
         allow = {"behavior": "allow"}
         self.assertEqual(b.check_code(p, "zweiundvierzig", judge("allow", True))[0], allow)
         self.assertEqual(b.check_code(p, "Bestätige 42", judge("allow"))[0], allow)
         self.assertIsNone(b.check_code(p, "Ja, mach.", judge("allow"))[0],
                           "ein Ja ohne bestätigten Code gibt nichts frei")
+        self.assertIsNone(b.check_code(p, "Ja, mach.", judge("allow", True))[0],
+                          "behauptet das Modell den Code, ohne dass er fiel: keine Freigabe")
+        self.assertIsNone(b.check_code(p, "Bestätige 24", judge("allow", True))[0])
+        self.assertEqual(b.check_code(p, "confirm forty two", judge("allow", True))[0], allow)
         self.assertEqual(b.check_code(p, "Nein, auf keinen Fall 42", judge("deny"))[0]["behavior"],
                          "deny", "das Modell versteht das Nein trotz Ziffern")
         self.assertEqual(b.check_code(p, "Bestätige 42", lambda s, t: None)[0], allow,
                          "ohne Modell: Ziffern genügen")
-        self.assertIsNone(b.check_code(p, "zweiundvierzig", lambda s, t: None)[0],
-                          "ohne Modell: nur Ziffern, keine Zahlwortlisten")
+        self.assertEqual(b.check_code(p, "zweiundvierzig", lambda s, t: None)[0], allow,
+                         "ohne Modell: auch das Zahlwort")
+        self.assertIsNone(b.check_code(p, "ja", lambda s, t: None)[0])
 
     def test_interpret_permission(self):
         p = {"questions": [], "answers": {}, "tool": "Bash", "detail": "rm -rf build"}

@@ -248,6 +248,19 @@ def detail(data):
     return str(text).strip()[:200]
 
 
+def risk_subject(tool, inp):
+    """Was risk.py prüft: der Shell-Befehl bzw. bei Datei-Werkzeugen der volle Pfad."""
+    if not isinstance(inp, dict):
+        return ""
+    import risk
+    k = risk.kind(tool)
+    if k == "shell":
+        return str(inp.get("command") or "")[:risk.COMMAND_MAX]
+    if k == "file":
+        return str(inp.get("file_path") or inp.get("notebook_path") or inp.get("path") or "")[:risk.COMMAND_MAX]
+    return ""
+
+
 # ------------------------------------------------------------------ Sprach-Freigaben
 
 
@@ -406,9 +419,9 @@ def main():
             out["pid"] = pid
     if event == "attention":
         out["detail"] = detail(data)
-        inp = data.get("tool_input")
-        if data.get("tool_name") == "Bash" and isinstance(inp, dict) and inp.get("command"):
-            out["command"] = str(inp["command"])[:500]     # für die Risiko-Prüfung (risk.py)
+        subject = risk_subject(data.get("tool_name"), data.get("tool_input"))
+        if subject:
+            out["command"] = subject          # für die Risiko-Prüfung (risk.py), ungekürzt
 
     flag = RUN / "voice_pending"
     if event == "prompt" and own and flag.exists():

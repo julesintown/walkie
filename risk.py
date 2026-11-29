@@ -7,13 +7,37 @@ Zwei Stufen:
   critical(tool, detail) -> Grund oder None. Kritisch (rm -rf, Force-Push, Produktion,
                             Datenbank, Infrastruktur): zusätzlich ein gesprochener Zahlencode
                             („Bestätige 42“) – ein versehentliches „ja“ reicht nicht.
-  new_code() / code_heard(text, code) -> Zahlencode erzeugen / als Ziffern finden; jede andere
-                            Form („zweiundvierzig“, „forty two“) beurteilt das Modell.
+  new_code() / code_heard(text, code) -> Zahlencode erzeugen / im Gesprochenen finden: als
+                            Ziffern („42“, „4 2“) oder als deutsches bzw. englisches Zahlwort
+                            („zweiundvierzig“, „forty two“, „vier zwei“).
+
+Geprüft wird je nach Werkzeug: Shell-Befehle (Bash, PowerShell, die Shell-Werkzeuge von Codex
+und Gemini) nach ihrem Befehl, Datei-Werkzeuge (Write, Edit …) nach dem Pfad – Shell-Profile,
+CI-Workflows, SSH, Systemordner und die Rechte des Agenten sind riskant –, MCP-Werkzeuge nach
+ihrem Namen (löschen, senden, veröffentlichen …). Alles andere (Lesen, Suchen, Web) nicht.
 """
 import random
 import re
 
+# Bis zu dieser Länge kommt ein Befehl ungekürzt bei der Prüfung an (gekürzt wird nur das
+# Vorgelesene). Ein Befehl, der so lang ist, dass er abgeschnitten sein kann, gilt als riskant:
+# was sich nicht prüfen lässt, braucht ein klares Ja.
+COMMAND_MAX = 20000
+
 CRITICAL = [
+    # rm mit getrennten Schaltern (rm -r -f, rm -f -r)
+    (r"\brm\b[^;&|\n]*\s-[a-zA-Z]*[rR][^;&|\n]*\s-[a-zA-Z]*f|"
+     r"\brm\b[^;&|\n]*\s-[a-zA-Z]*f[^;&|\n]*\s-[a-zA-Z]*[rR]", "löscht Dateien rekursiv und ohne Rückfrage"),
+    (r"\bfind\b[^;&|\n]*\s(-delete\b|-exec(dir)?\s+rm\b)", "löscht Dateien rekursiv und ohne Rückfrage"),
+    (r"\bshutil\.rmtree\b|\brimraf\b|\bfs\.(rm|rmSync)\s*\([^)]*recursive",
+     "löscht Dateien rekursiv und ohne Rückfrage"),
+    # PowerShell (Remove-Item und seine Aliase, auch abgekürzt: -r -fo) und cmd (rd /s /q)
+    (r"\b(remove-item|ri|rm|del|erase|rmdir|rd)\b[^;|\n]*\s-r(e(c(u(r(se?)?)?)?)?)?\b[^;|\n]*\s-fo(r(ce?)?)?\b|"
+     r"\b(remove-item|ri|rm|del|erase|rmdir|rd)\b[^;|\n]*\s-fo(r(ce?)?)?\b[^;|\n]*\s-r(e(c(u(r(se?)?)?)?)?)?\b",
+     "löscht Dateien rekursiv und ohne Rückfrage"),
+    (r"\b(rmdir|rd|del|erase)\b[^;&|\n]*\s/s\b[^;&|\n]*\s/q\b|\b(rmdir|rd|del|erase)\b[^;&|\n]*\s/q\b[^;&|\n]*\s/s\b",
+     "löscht Dateien rekursiv und ohne Rückfrage"),
+    (r"\b(format-volume|clear-disk|initialize-disk)\b|\bformat\s+[a-z]:", "schreibt direkt auf ein Laufwerk"),
     (r"\brm\s+(-[a-zA-Z]*([rR][a-zA-Z]*f|f[a-zA-Z]*[rR])[a-zA-Z]*\b|(-[a-zA-Z]*[rR]\S*\s+)?"
      r"--recursive\s+--force|--force\s+--recursive)", "löscht Dateien rekursiv und ohne Rückfrage"),
     (r"\bgit\s+push\b.*(\s--force(?![\w-])|\s-f\b|\s\+\S)", "überschreibt den Verlauf auf dem Server"),
@@ -50,14 +74,59 @@ RULES = CRITICAL + [
     (r"\bdocker\s+system\s+prune\b|\bdocker\s+volume\s+(rm|prune)\b", "löscht Docker-Daten"),
     (r"\bchmod\s+-R\b|\bchown\s+-R\b", "ändert Rechte rekursiv"),
     (r">\s*/dev/sd|>\s*/etc/", "überschreibt Systemdateien"),
+    (r"\bremove-item\b", "löscht Dateien"),
+    (r"\b(irm|iwr|invoke-restmethod|invoke-webrequest)\b[^;\n]*\|\s*(iex|invoke-expression)\b",
+     "führt ein Skript aus dem Netz aus"),
 ]
+
+# Datei-Werkzeuge: riskant nach dem Pfad (nicht nach dem Inhalt)
+PATHS = [
+    (r"(^|[\\/])\.(bashrc|bash_profile|bash_login|zshrc|zprofile|zshenv|zlogin|profile|cshrc|"
+     r"config[\\/]fish[\\/]config\.fish)$|(^|[\\/])(microsoft\.)?powershell_profile\.ps1$|"
+     r"(^|[\\/])profile\.ps1$", "ändert die Shell-Konfiguration"),
+    (r"(^|[\\/])\.github[\\/]workflows[\\/]|(^|[\\/])\.gitlab-ci\.yml$", "ändert die CI"),
+    (r"(^|[\\/])\.ssh[\\/]|(^|[\\/])\.gnupg[\\/]", "ändert Schlüssel oder ihre Einstellungen"),
+    (r"^/etc/|^/usr/|^/boot/|^[a-z]:[\\/]windows[\\/]", "überschreibt Systemdateien"),
+    (r"(^|[\\/])\.git[\\/](hooks[\\/]|config$)", "ändert die Git-Einrichtung"),
+    (r"(^|[\\/])\.(claude|codex|gemini)[\\/](settings(\.local)?\.json|config\.toml)$",
+     "ändert die Rechte des Agenten"),
+]
+
+# MCP-Werkzeuge: riskant nach dem Namen
+MCP = [
+    (r"(delete|remove|destroy|drop|purge|wipe|erase|trash|archive)", "löscht etwas über ein MCP-Werkzeug"),
+    (r"(send|post|publish|deploy|merge|push|release|transfer|pay|invite|share)",
+     "wirkt über ein MCP-Werkzeug nach außen"),
+]
+
+SHELL_TOOLS = {"bash", "powershell", "shell", "local_shell", "exec_command", "shell_command",
+               "run_shell_command", "run_command", "run_terminal_cmd", "terminal"}
+FILE_TOOLS = {"write", "edit", "multiedit", "notebookedit", "write_file", "edit_file", "replace",
+              "apply_patch", "create_file", "str_replace_editor"}
 _RULES = [(re.compile(p, re.I), why) for p, why in RULES]
 _CRITICAL = [(re.compile(p, re.I), why) for p, why in CRITICAL]
+_PATHS = [(re.compile(p, re.I), why) for p, why in PATHS]
+_MCP = [(re.compile(p, re.I), why) for p, why in MCP]
+
+
+def kind(tool):
+    """"shell" | "file" | "mcp" | None – wonach ein Werkzeug geprüft wird."""
+    name = str(tool or "").strip()
+    low = name.lower()
+    if low in SHELL_TOOLS:
+        return "shell"
+    if low in FILE_TOOLS:
+        return "file"
+    if low.startswith("mcp__") or low.startswith("mcp_"):
+        return "mcp"
+    return None
 
 
 def _check(rules, tool, detail):
-    if (tool or "") != "Bash" or not detail:
+    if kind(tool) != "shell" or not detail:
         return None
+    if rules is _RULES and len(detail) >= COMMAND_MAX:
+        return "ist zu lang, um ihn zu prüfen"
     for rx, why in rules:
         if rx.search(detail):
             return why
@@ -65,6 +134,19 @@ def _check(rules, tool, detail):
 
 
 def risky(tool, detail):
+    k = kind(tool)
+    if k == "file":
+        path = str(detail or "").strip()
+        for rx, why in _PATHS:
+            if path and rx.search(path):
+                return why
+        return None
+    if k == "mcp":
+        action = str(tool).split("__")[-1]          # mcp__server__delete_task -> delete_task
+        for rx, why in _MCP:
+            if rx.search(action):
+                return why
+        return None
     return _check(_RULES, tool, detail)
 
 
@@ -78,9 +160,47 @@ def new_code(rng=random):
     return rng.choice(choices)
 
 
+_DE_ONES = {"null": 0, "eins": 1, "ein": 1, "eine": 1, "zwei": 2, "zwo": 2, "drei": 3,
+            "vier": 4, "fünf": 5, "fuenf": 5, "sechs": 6, "sieben": 7, "acht": 8, "neun": 9}
+_DE_TENS = {"zwanzig": 20, "dreißig": 30, "dreissig": 30, "vierzig": 40, "fünfzig": 50,
+            "fuenfzig": 50, "sechzig": 60, "siebzig": 70, "achtzig": 80, "neunzig": 90}
+_EN_ONES = {"zero": 0, "oh": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+            "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_EN_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fourty": 40, "fifty": 50, "sixty": 60,
+            "seventy": 70, "eighty": 80, "ninety": 90}
+_ONES = {**_DE_ONES, **_EN_ONES}
+_TENS = {**_DE_TENS, **_EN_TENS}
+_DIGITS = set(_ONES) - {"ein", "eine", "oh"}
+
+
+def _numbers(text):
+    """Alle Zahlen im Gesprochenen: Ziffern, Ziffer für Ziffer („4 2“, „4-2“, „vier zwei“) und
+    deutsche/englische Zahlwörter („zweiundvierzig“, „forty-two“, „forty two“)."""
+    low = (text or "").lower()
+    found = [int(n) for n in re.findall(r"\d+", low)]
+    # Ziffer für Ziffer: einzelne Ziffern, nur durch Leerzeichen/Bindestrich/Komma getrennt
+    for m in re.finditer(r"(?<!\d)\d(?:[\s,.-]+\d)+(?!\d)", low):
+        found.append(int("".join(re.findall(r"\d", m.group(0)))))
+    words = re.findall(r"[a-zäöüß]+", low)
+    for w in words:                                 # zweiundvierzig, einundzwanzig
+        m = re.fullmatch(r"(\w+?)und(\w+)", w)
+        if m and m.group(1) in _DE_ONES and m.group(2) in _DE_TENS:
+            found.append(_DE_ONES[m.group(1)] + _DE_TENS[m.group(2)])
+        elif w in _TENS:
+            found.append(_TENS[w])
+        elif w in _ONES:
+            found.append(_ONES[w])
+    for a, b in zip(words, words[1:]):
+        if a in _TENS and b in _ONES and _ONES[b]:  # forty two
+            found.append(_TENS[a] + _ONES[b])
+        if a in _DIGITS and b in _DIGITS:           # vier zwei / four two (ohne „ein“, „oh“)
+            found.append(_ONES[a] * 10 + _ONES[b])
+    return found
+
+
 def code_heard(text, code):
-    """Steht der Code als Ziffern im Gesprochenen? (Whisper schreibt Zahlen meist als Ziffern.)
-    Ausgeschriebene Zahlen in irgendeiner Sprache beurteilt das Modell (router.judge_answer
-    mit "confirmation_code") – hier gibt es bewusst keine Zahlwortlisten."""
-    import re
-    return str(int(code)) in re.findall(r"\d+", text or "")
+    """Steht der Code im Gesprochenen – als Ziffern, Ziffer für Ziffer oder als deutsches bzw.
+    englisches Zahlwort? Nur das gibt einen kritischen Befehl frei; das Modell darf ablehnen
+    oder nachfragen, aber nie selbst einen Code „gehört“ haben (sonst könnte ein Befehlstext,
+    der in seinem Prompt landet, die Freigabe erschleichen)."""
+    return int(code) in _numbers(text)

@@ -271,6 +271,20 @@ function detail(tool: string, input: unknown): string {
   return String(text).trim().slice(0, 200)
 }
 
+const SHELL_TOOLS = new Set(['bash', 'powershell'])
+const FILE_TOOLS = new Set(['write', 'edit', 'multiedit', 'notebookedit'])
+
+/** Was die Risiko-Prüfung des Walkies (risk.py) sieht: der ganze Shell-Befehl bzw. bei
+ *  Datei-Werkzeugen der volle Pfad. Nicht kürzen – ein abgeschnittenes `… && rm -rf /` sähe
+ *  harmlos aus; gekürzt wird nur das Vorgelesene. */
+export function riskSubject(tool: string, input: unknown): string {
+  const inp = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const name = String(tool ?? '').toLowerCase()
+  if (SHELL_TOOLS.has(name)) return String(inp.command ?? '').slice(0, 20000)
+  if (FILE_TOOLS.has(name)) return String(inp.file_path ?? inp.notebook_path ?? '').slice(0, 20000)
+  return ''
+}
+
 function questions(input: unknown) {
   const qs = ((input as { questions?: unknown[] } | undefined)?.questions ?? []) as {
     question?: string
@@ -474,7 +488,7 @@ export const register: Register = on => {
       session: sid, project, tool,
       detail: detail(tool, e.tool_input),
       // der Befehl selbst (detail ist oft nur Claudes Beschreibung) – für die Risiko-Prüfung
-      command: tool === 'Bash' ? String((e.tool_input as { command?: unknown })?.command ?? '').slice(0, 500) : '',
+      command: riskSubject(tool, e.tool_input),
       questions: tool === 'AskUserQuestion' ? questions(e.tool_input) : [],
     })) as { behavior?: string; message?: string; answers?: Record<string, string> } | undefined
     if (answer?.behavior === 'allow') {

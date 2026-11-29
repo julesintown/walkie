@@ -799,6 +799,7 @@ class Walkie(QWidget):
         self.bus.mic_ready.connect(lambda a: self.start_listening(*a, prepared=True))
         self.tray = None
         self.pending = {}             # req -> offene Freigabe/Rückfrage einer Session
+        self.announced_req = None     # zuletzt vorgelesene Anfrage (für Erlauben/Ablehnen per Taste)
         self.answer_req = None        # gerade wird die Antwort auf diese Anfrage aufgenommen
         self.answer_done = threading.Event()
         self.silence_limit = S.get("WALKIE_SILENCE")
@@ -1820,6 +1821,17 @@ class Walkie(QWidget):
         else:
             self.say_q.put(Speech("Es gibt nichts zu wiederholen."))
 
+    def decision_target(self, reqs):
+        """Welche offene Freigabe eine Taste meint: die zuletzt vorgelesene, solange sie offen ist –
+        nicht einfach die neueste, die kurz vor dem Drücken still dazukam. Ist nur eine offen,
+        diese. Mehrere, aber keine davon gehört: None (erst vorlesen)."""
+        heard = getattr(self, "announced_req", None)
+        if heard in reqs:
+            return heard
+        if len(reqs) == 1:
+            return reqs[0]
+        return None
+
     def decide_newest(self, action):
         if not self.pending:
             self.say_q.put(Speech("Gerade ist keine Freigabe offen."))
@@ -1828,14 +1840,21 @@ class Walkie(QWidget):
         if not reqs:
             self.say_q.put(Speech("Gerade ist keine Freigabe offen."))
             return
-        req = reqs[-1]
-        p = self.pending[req]
+        req = self.decision_target(reqs)
+        if req is None:                              # mehrere offen, keine davon gehört
+            self.say_q.put(Speech("Es sind mehrere Freigaben offen. Ich lese dir die neueste vor."))
+            self.say_q.put(("ask", reqs[-1]))
+            return
+        p = self.pending.get(req)
+        if p is None:
+            return
         why = risk.critical(p.get("tool"), p.get("command") or p.get("detail")) or \
             risk.risky(p.get("tool"), p.get("command") or p.get("detail"))
         if action == "allow" and why:                # Unumkehrbares nie blind per Taste
             self.say_q.put(Speech("Das {why}. Bitte per Stimme bestätigen oder am Rechner entscheiden.", why=Speech(why)))
             return
-        self.pending.pop(req)
+        if self.pending.pop(req, None) is None:      # gerade per Stimme beantwortet
+            return
         if action == "allow":
             self.write_answer(req, {"behavior": "allow"})
             self.say_q.put(Speech("Okay, erlaubt."))
@@ -2745,6 +2764,7 @@ class Walkie(QWidget):
         if not p:
             return
         if self.announce_on:
+            self.announced_req = req            # die Taste meint ab jetzt diese Anfrage
             if self.speak(re.sub(r"\?\.", "?", self.prompt_text(p))) is False \
                     and not self.mic_cut:
                 return                          # „Ruhe“ gedrückt: kein Mikro hinterher
@@ -3427,7 +3447,9 @@ class Walkie(QWidget):
                 again = True
                 self.bus.ask.emit(req)
                 return
-            self.pending.pop(req, None)
+            if self.pending.pop(req, None) is None:   # inzwischen per Taste oder Terminal entschieden
+                self.bus.state.emit("idle")
+                return
             if p.get("kind") == "route":             # „Meinst du A oder B?“ beantwortet
                 if result.get("behavior") == "allow":
                     choice = next(iter(result.get("answers", {}).values()), "")
@@ -3468,10 +3490,10 @@ class Walkie(QWidget):
                 self.answer_done.set()
 
     def check_code(self, p, text, judge=None):
-        """Kritischer Befehl: erlaubt nur mit dem genannten Zahlencode. Was die Antwort bedeutet
-        (Code in jeder Form und Sprache, Ablehnung, „nochmal?“), entscheidet das Modell; es muss
-        den Code ausdrücklich bestätigen (code_said). Nur wenn kein Modell antwortet, genügt der
-        Code als Ziffern – ein bloßes Ja gibt nie frei."""
+        """Kritischer Befehl: erlaubt nur mit dem genannten Zahlencode. Ob der Code gesagt wurde,
+        prüft risk.code_heard selbst (Ziffern, Ziffer für Ziffer, deutsche/englische Zahlwörter) –
+        nie das Modell allein: Es sieht den Befehl nicht und darf nur ablehnen, nachfragen oder
+        zustimmen, wenn der Code tatsächlich gehört wurde. Ein bloßes Ja gibt nie frei."""
         if not text.strip():
             return None, Speech("Sag: Bestätige {code}. Oder nein.", code=p["code"])
         digits = risk.code_heard(text, p["code"])
@@ -3479,8 +3501,8 @@ class Walkie(QWidget):
             def judge(situation, said):
                 return router.judge_answer(situation, said, env=clean_env(), cwd=router.home_dir(),
                                            model=S.get("WALKIE_SUMMARY_MODEL"), log=dbg)
+        # Ohne Befehlstext: was der Agent als Befehl schreibt, darf dem Modell nichts einflüstern
         got = judge({"kind": "permission", "tool": p.get("tool", ""),
-                     "detail": p.get("command") or p.get("detail", ""),
                      "confirmation_code": p["code"]}, text)
         if got is None and digits:                     # kein Modell erreichbar
             dbg("freigabe: code als ziffern bestätigt (ohne modell)")
@@ -3490,7 +3512,7 @@ class Walkie(QWidget):
             note = str(got.get("message") or "").strip() or text
             return ({"behavior": "deny", "message": Speech("Per Sprache abgelehnt: „{note}“", note=note)},
                     Speech("Okay, abgelehnt."))
-        if got.get("decision") == "allow" and (got.get("code_said") is True or digits):
+        if got.get("decision") == "allow" and digits:
             dbg("freigabe: code bestätigt")
             return {"behavior": "allow"}, Speech("Okay, bestätigt und erlaubt.")
         if got.get("decision") == "repeat":

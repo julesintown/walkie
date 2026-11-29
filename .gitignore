@@ -21,3 +21,6 @@ config.env
 # lokale Arbeitsnotizen und Ausgangsbilder der Figur (nicht ins Repo)
 HANDOVER.md
 Russpelz/
+
+# Recherchen und Audits (lokal, nicht ins Repo)
+research/

@@ -16,6 +16,7 @@ import os
 import sys
 
 import queue
+import risk
 import secrets
 import threading
 import time
@@ -351,7 +352,7 @@ class Bridge:
             "session": str(data.get("session") or ""), "project": data.get("project") or "",
             "reason": t("Rückfrage für dich") if tool == "AskUserQuestion" else t("Freigabe nötig: {tool}", tool=tool),
             "detail": data.get("detail") or "", "req": req, "tool": tool,
-            "command": str(data.get("command") or "")[:500],
+            "command": str(data.get("command") or "")[:risk.COMMAND_MAX],
             "questions": data.get("questions") or [],
             "first": bool(data.get("first")),
         })
@@ -369,7 +370,7 @@ class Bridge:
         """Antwort auf eine wartende Anfrage. False, wenn niemand (mehr) wartet."""
         with self.lock:
             slot = self.waiting.get(req)
-            if not slot:
+            if not slot or slot[1] is not None:   # niemand wartet oder schon beantwortet: erste gilt
                 return False
             slot[1] = answer
             slot[0].set()
