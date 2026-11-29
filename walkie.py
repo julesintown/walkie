@@ -836,7 +836,8 @@ class Walkie(QWidget):
         self.bus.quit.connect(QApplication.instance().quit, Qt.ConnectionType.QueuedConnection)
         self.bus.show.connect(lambda: (self.bring_back("walkie-befehl"), self.keep_on_screen()),
                               Qt.ConnectionType.QueuedConnection)
-        self.bridge.on_quit = self.bus.quit.emit
+        self.bridge.on_quit = lambda: (dbg("beenden: über die brücke (walkie stop/restart, "
+                                           "einstellungen → neu starten)"), self.bus.quit.emit())
         self.bridge.on_digest = self.missed
         self.bridge.on_show = self.bus.show.emit           # `walkie` bei laufendem Walkie
         self.bridge.on_terminal = self.bus.terminal.emit   # `walkie terminal`
@@ -1333,6 +1334,7 @@ class Walkie(QWidget):
         versteckt Qt die Figur nur – wegen setQuitOnLastWindowClosed(False) liefe der
         Prozess unsichtbar weiter und `walkie status` meldete weiter „läuft“."""
         e.accept()
+        dbg("beenden: fenster der figur geschlossen (alt+f4, taskleiste oder windows)")
         QApplication.quit()
 
     def mousePressEvent(self, e):
@@ -1471,6 +1473,7 @@ class Walkie(QWidget):
         elif act == a_mic:
             self.open_settings("mic")
         elif act == a_quit:
+            dbg("beenden: menü der figur")
             QApplication.quit()
 
     @staticmethod
@@ -1503,7 +1506,7 @@ class Walkie(QWidget):
         for a, val in self.add_lang_menu(menu).items():
             a.triggered.connect(lambda _=False, v=val: self.set_ui_lang(v))
         menu.addSeparator()
-        menu.addAction(t("Beenden"), QApplication.quit)
+        menu.addAction(t("Beenden"), lambda: (dbg("beenden: tray-menü"), QApplication.quit()))
 
     @staticmethod
     def in_thread(fn, *args):
@@ -4162,8 +4165,8 @@ def main():
     threading.Thread(target=setup_plugins, daemon=True).start()
     threading.Thread(target=self_update, args=(walkie,), daemon=True).start()
     app.aboutToQuit.connect(walkie.cleanup)
-    signal.signal(signal.SIGINT, lambda *_: app.quit())
-    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+    signal.signal(signal.SIGINT, lambda *_: (dbg("beenden: SIGINT"), app.quit()))
+    signal.signal(signal.SIGTERM, lambda *_: (dbg("beenden: SIGTERM"), app.quit()))
     QTimer(app, timeout=lambda: None).start(250)  # damit Strg+C greift
     crashguard.hang_heartbeat()
     QTimer(app, timeout=crashguard.hang_heartbeat).start(2000)   # Hänger -> Stacks in crash.log

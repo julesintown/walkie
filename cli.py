@@ -1026,10 +1026,21 @@ def cmd_start(_args):
     die(f"Start fehlgeschlagen – walkie doctor oder {RUN / 'walkie.log'} prüfen")
 
 
+def note_in_log(msg):
+    """Eine Zeile ins Log des Walkies – damit dort steht, wer ihn beendet hat."""
+    try:
+        with open(RUN / "walkie.log", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except OSError:
+        pass
+
+
 def cmd_stop(_args):
     if not walkie_running():
         ok("läuft nicht")
         return
+    note_in_log(f"beenden angefordert: walkie {' '.join(sys.argv[1:2]) or 'stop'} "
+                f"(eltern-pid {os.getppid()})")
     requested = False
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
