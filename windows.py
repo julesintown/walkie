@@ -194,6 +194,45 @@ def _raise_windows(chain):
     return True
 
 
+def raise_title(names, log=lambda m: None):
+    """Windows: das vorderste sichtbare Fenster (auch minimiert), dessen Titel einen der names
+    enthält, nach vorne holen. Für Sessions, deren PID kein Windows-Prozess ist (Claude in WSL)
+    oder deren Prozess kein eigenes Fenster hat. -> True, wenn eines gefunden wurde."""
+    if sys.platform != "win32":
+        return False
+    wanted = [n.lower() for n in names if n and len(n) >= 3]
+    if not wanted:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    own = os.getpid()
+    found = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if not user32.IsWindowVisible(hwnd) or user32.GetWindowLongW(hwnd, -20) & 0x80:
+            return True
+        n = user32.GetWindowTextLengthW(hwnd)
+        if n == 0:
+            return True
+        buf = ctypes.create_unicode_buffer(n + 1)
+        user32.GetWindowTextW(hwnd, buf, n + 1)
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        title = buf.value.lower()
+        if pid.value != own and any(w in title for w in wanted):
+            found.append(hwnd)                  # EnumWindows: vorderstes zuerst
+        return True
+    user32.EnumWindows(each, 0)
+    if not found:
+        return False
+    log(f"fenster über titel: {wanted}")
+    user32.ShowWindow(found[0], 9)              # SW_RESTORE
+    user32.SetForegroundWindow(found[0])
+    return True
+
+
 # ------------------------------------------------------------------ Konsole (Windows)
 # Agents ohne Walkie-Plugin (Antigravity, Codex, Gemini) holen kein Postfach ab. Unter Windows
 # schreibt der Walkie einen Satz direkt in den Eingabepuffer ihrer Konsole – wie getippt, aber

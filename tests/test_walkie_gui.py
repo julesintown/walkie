@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -291,6 +292,36 @@ class WalkieTest(unittest.TestCase):
         b.pending.pop("r3")                      # nur noch eine offen: die ist gemeint
         b.decide_newest("deny")
         self.assertEqual(written[0][0], "r2")
+
+    def test_terminal_menu_lists_every_session_and_raises_the_clicked_one(self):
+        from PyQt6.QtWidgets import QMenu
+        b = self.b
+        now = time.time()
+        own = b.terminal_state().get("id") or "eigen"
+        st = b.terminal_state()
+        st["id"] = own
+        b.save_terminal_state(st)
+        active = {"c1": {"project": "api", "agent": "claude", "first_prompt": "Login-Fehler beheben", "ts": now},
+                  "g1": {"project": "shop", "agent": "agy", "prompt": "Warenkorb & Kasse", "ts": now, "pid": 7},
+                  own: {"project": "sessions", "agent": "claude", "ts": now}}
+        b.sessions = {"c1": {"state": "thinking", "ts": now, "agent": "claude"},
+                      "g1": {"state": "attention", "ts": now, "agent": "agy"}}
+        with patch.object(b.bridge, "active_sessions", return_value=active):
+            entries = b.session_entries()
+            self.assertEqual([e["sid"] for e in entries], ["g1", "c1"], "wer wartet, zuerst; ohne eigenes")
+            m = QMenu()
+            acts = b.add_sessions_menu(m)
+            texts = {a.text(): sid for a, sid in acts.items()}
+            self.assertIn(None, texts.values(), "eigenes Gespräch steht drin")
+            agy = next(tx for tx, sid in texts.items() if sid == "g1")
+            self.assertIn("shop", agy)
+            self.assertIn("&&", agy, "& wird nicht zum Tastenkürzel")
+            raised = []
+            with patch.object(type(b), "raise_session",
+                              lambda self, sid, sessions=None, quiet=False: raised.append(sid) or True):
+                b.open_session_window("g1")
+            self.assertEqual(raised, ["g1"])
+            self.assertEqual(b.focus_sid, "g1", "danach geht Gesprochenes an sie")
 
     def test_figure_comes_back_after_resolution_change_or_minimize(self):
         from PyQt6.QtWidgets import QApplication

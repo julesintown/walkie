@@ -1386,8 +1386,9 @@ class Walkie(QWidget):
             a_close = m.addAction(t("Terminal schließen (Session beenden)"))
             a_new = m.addAction(t("Neues Gespräch (/clear)"))
         else:
-            a_term = m.addAction(t("Terminal öffnen"))
+            a_term = None
             a_close = a_new = None
+        session_acts = self.add_sessions_menu(m, own=a_term is None)
         a_stop = m.addAction(t("Sprechen stoppen"))
         m.addSeparator()
         a_speak = QAction(t("Sprechen"), m, checkable=True, checked=not self.muted)
@@ -1426,7 +1427,13 @@ class Walkie(QWidget):
         act = m.exec(e.globalPos())
         if act is None:
             return
-        if act == a_term:
+        if act in session_acts:
+            sid = session_acts[act]
+            if sid is None:
+                self.show_terminal()                 # Walkies eigenes Gespräch
+            else:
+                self.in_thread(self.open_session_window, sid)
+        elif act is not None and act == a_term:
             self.show_terminal()
         elif act == a_close:
             self.term.visible = False
@@ -1587,6 +1594,76 @@ class Walkie(QWidget):
             (RUN / self.TERMINAL_STATE).write_text(json.dumps(st), encoding="utf-8")
         except OSError:
             pass
+
+    STATE_LABEL = {"attention": "wartet auf dich", "error": "mit Fehler", "thinking": "arbeitet",
+                   "idle": "bereit"}
+    STATE_ICON = {"attention": "❗", "error": "⚠", "thinking": "⏳", "idle": "💬"}
+
+    def session_entries(self):
+        """Laufende Sessions aller Agents fürs Menü „Terminal anzeigen“: wer auf dich wartet
+        zuerst, dann wer arbeitet, dann die zuletzt benutzten. Das Terminalfenster des Walkies
+        selbst (sein eigenes Gespräch) steht extra und fehlt hier."""
+        sessions = self.bridge.active_sessions()
+        own = self.terminal_state().get("id")
+        out = []
+        for sid, s in sessions.items():
+            if sid == own:
+                continue
+            mine = self.sessions.get(sid) or {}
+            state = mine.get("state") or "idle"
+            agent = s.get("agent") or mine.get("agent") or "claude"
+            topic = (s.get("title") or s.get("first_prompt") or s.get("prompt") or "").strip()
+            topic = " ".join(topic.split())
+            out.append({"sid": sid, "agent": agent, "state": state,
+                        "project": s.get("project") or agent_label(agent) or agent,
+                        "topic": topic[:48] + ("…" if len(topic) > 48 else ""),
+                        "ts": max(s.get("user_ts", 0), mine.get("ts", 0), s.get("ts", 0))})
+        rank = {"attention": 0, "error": 1, "thinking": 2, "idle": 3}
+        out.sort(key=lambda e: (rank.get(e["state"], 3), -e["ts"]))
+        return out
+
+    def add_sessions_menu(self, menu, own=True):
+        """Untermenü „Terminal anzeigen“: Walkies eigenes Gespräch und jede laufende Session
+        (Claude, Codex, Antigravity, Gemini …). Ein Klick holt genau deren Fenster nach vorne.
+        -> {QAction: sid} (None = eigenes Gespräch)."""
+        acts = {}
+        entries = self.session_entries()
+        sub = menu.addMenu(t("Terminal anzeigen"))
+        if own:
+            a = sub.addAction(t("{name} – eigenes Gespräch ({agent})", name=WALKIE_NAME,
+                                agent=AGENT_LABEL))
+            acts[a] = None
+        if entries:
+            if own:
+                sub.addSeparator()
+            for e in entries:
+                text = f"{self.STATE_ICON.get(e['state'], '')} {e['project']}"
+                if e["topic"]:
+                    text += f" – {e['topic']}"
+                text += f"   ·  {agent_label(e['agent']) or e['agent']}, {t(self.STATE_LABEL.get(e['state'], 'bereit'))}"
+                a = sub.addAction(text.replace("&", "&&"))
+                if e["sid"] == getattr(self, "focus_sid", None):
+                    f = a.font()
+                    f.setBold(True)                   # mit ihr zuletzt gesprochen
+                    a.setFont(f)
+                acts[a] = e["sid"]
+        elif not own:
+            none = sub.addAction(t("Keine laufenden Sessions"))
+            none.setEnabled(False)
+        return acts
+
+    def open_session_window(self, sid):
+        """Klick im Menü: das Fenster genau dieser Session nach vorne holen; ab jetzt geht
+        Gesprochenes ohne Namen an sie (wie nach „Zeig mir das“)."""
+        sessions = self.bridge.active_sessions()
+        if self.raise_session(sid, sessions, quiet=True):
+            self.focus_sid = sid
+            self.voice_target = (sid, time.time())
+            return
+        s = sessions.get(sid) or {}
+        name = router.label(sid, sessions) if s else sid[:8]
+        notify(t("Das Fenster von {name} kann ich auf diesem System nicht nach vorne holen.",
+                 name=name))
 
     def show_terminal(self):
         """„Terminal anzeigen“: der Hauptagent in einem normalen Fenster des Standard-
@@ -3124,12 +3201,14 @@ class Walkie(QWidget):
         sessions = sessions or self.bridge.active_sessions()
         s = sessions.get(sid or "", {})
         ok = bool(s.get("pid")) and windows.raise_pid(s["pid"], log=dbg)
+        if not ok and sid and s:                    # Windows: PID aus WSL, Konsole ohne Fenster
+            ok = windows.raise_title([s.get("title") or "", s.get("project") or ""], log=dbg)
         dbg(f"fenster nach vorne: {sid and sid[:8]} pid={s.get('pid')} -> {ok}")
         if quiet:
             return ok
         if ok:
             self.say_q.put(Speech("Hier ist {session}.", session=router.label(sid, sessions)))
-        elif sid and not s.get("pid"):
+        elif sid and not s.get("pid") and (s.get("agent") or "claude") == "claude":
             self.say_q.put(Speech("Dieses Fenster kenne ich noch nicht – lade dort einmal die Plugins neu."))
         elif sid:
             self.say_q.put(Speech("Fenster nach vorne holen kann ich auf diesem System leider nicht."))

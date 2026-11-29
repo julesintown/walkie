@@ -147,5 +147,13 @@
  "löscht etwas über ein MCP-Werkzeug": "deletes something through an MCP tool",
  "wirkt über ein MCP-Werkzeug nach außen": "acts on the outside world through an MCP tool",
  "ist zu lang, um ihn zu prüfen": "is too long to check",
- "Es sind mehrere Freigaben offen. Ich lese dir die neueste vor.": "Several approvals are open. I'll read you the newest one."
+ "Es sind mehrere Freigaben offen. Ich lese dir die neueste vor.": "Several approvals are open. I'll read you the newest one.",
+ "Terminal anzeigen": "Show terminal",
+ "{name} – eigenes Gespräch ({agent})": "{name} – own conversation ({agent})",
+ "wartet auf dich": "waiting for you",
+ "arbeitet": "working",
+ "bereit": "ready",
+ "Keine laufenden Sessions": "No running sessions",
+ "Das Fenster von {name} kann ich auf diesem System nicht nach vorne holen.": "I can't bring the window of {name} to the front on this system.",
+ "mit Fehler": "with an error"
 }
