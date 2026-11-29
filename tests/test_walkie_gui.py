@@ -1542,6 +1542,38 @@ class WalkieTest(unittest.TestCase):
         b.rec_proc = None
         b.answer_req = None
 
+    def test_answer_started_right_away_on_a_headset_is_not_cut(self):
+        """Headset im Telefonmodus: erst ~2 s Nullen, dann sofort Sprache. Die Stimme ist kein
+        Grundrauschen – sonst galt Sprechen als Stille und die Antwort brach nach 6 s ab."""
+        import struct
+        import time
+        from unittest.mock import Mock
+        b = self.b
+        b.rec_proc = Mock()
+        b.rec_file = str(TMP / "hfp-answer.wav")
+        Path(b.rec_file).write_bytes(b"")
+        b.pending["q"] = {"session": "S", "who": "x", "tool": "", "kind": "reply"}
+        b.answer_req = "q"
+        b.rec_start, b.rec_pos, b.noise, b.max_rms = time.time() - 2.5, 0, None, 0.0
+        b.answer_voice = 0.0
+        b.stop_listening = Mock()
+
+        def chunk(level):
+            with open(b.rec_file, "ab") as f:
+                f.write(struct.pack("<400h", *[level] * 400))
+            b.check_silence()
+
+        chunk(0)                                     # Telefonmodus schaltet noch um: Nullen
+        chunk(2400)                                  # sofort Sprache (~0.073)
+        self.assertLessEqual(b.noise, b.NOISE_MAX, "Stimme ist kein Grundrauschen")
+        b.rec_start -= 5                             # inzwischen 7,5 s Aufnahme
+        chunk(2000)                                  # spricht weiter
+        self.assertGreater(b.answer_voice, time.time() - 1, "Sprache erkannt")
+        b.stop_listening.assert_not_called()
+        b.pending.pop("q", None)
+        b.rec_proc = None
+        b.answer_req = None
+
     def test_laptop_mic_room_noise_does_not_keep_talk_open(self):
         """Laptop-Mikro (Windows): erst Nullen, dann Raumrauschen. Die Nullen sind kein
         Grundrauschen, und leise Geräusche nach dem Sprechen halten das Mikro nicht offen."""

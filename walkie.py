@@ -75,6 +75,7 @@ MIC_DEAD = 0.002                     # darunter liefert das Mikro praktisch nur 
 QUIET_PEAK = 0.008                   # absoluter Ersatz, wenn die adaptive Erkennung nichts meldet
 DIGITAL_SILENCE = 1e-4               # darunter: Nullen vom Gerät, kein echtes Grundrauschen
 VOICE_OF_PEAK = 0.05                 # Sprechen = mind. dieser Anteil der lautesten Stelle bisher
+NOISE_CALIBRATE_S = 0.85             # so lange ab dem ersten hörbaren Stück wird das Grundrauschen gemessen
 VOICE_CONTRAST = 8                # lautestes / leisestes Zehntel der Aufnahme: ab hier ist Sprache drin
 CLIMB_CHANCE = 0.12                  # je Wander-Runde: zur Bildschirmkante laufen und hochklettern
 LINUX = sys.platform.startswith("linux")   # Bluetooth-Profil, MPRIS, evdev: nur Linux
@@ -2328,9 +2329,17 @@ class Walkie(QWidget):
             # Grundrauschen aus dem ersten Moment – ohne digitale Stille: Laptop-Mikros (Windows)
             # liefern beim Öffnen erst Nullen; als „Rauschen“ genommen zählte danach jedes
             # Raumgeräusch als Sprechen, und die Aufnahme endete nie von selbst
-            if rms >= DIGITAL_SILENCE and (self.noise is None or (
-                    time.time() - self.rec_start < 0.85 and rms < self.noise)):
-                self.noise = rms
+            # Messfenster ab dem ersten hörbaren Stück, nicht ab Aufnahmebeginn: ein Headset im
+            # Telefonmodus liefert erst ~2 s lang Nullen – wer dann schon spricht, dessen Stimme
+            # galt als Grundrauschen, keine Sprache wurde mehr erkannt, und Antworten brachen
+            # nach dem Antwortfenster (6 s) ab. Obergrenze wie vor dem Bluetooth-Piep: mehr ist
+            # kein Rauschen mehr, sondern zu früh losgeredet.
+            if rms >= DIGITAL_SILENCE:
+                now_ = time.time()
+                if self.noise is None:
+                    self.noise, self.noise_t0 = min(rms, self.NOISE_MAX), now_
+                elif rms < self.noise and now_ - getattr(self, "noise_t0", self.rec_start) < NOISE_CALIBRATE_S:
+                    self.noise = rms
             if rms > max(0.012, (self.noise or 0.0) * 4):
                 self.last_voice = time.time()
         if self.answer_req:
