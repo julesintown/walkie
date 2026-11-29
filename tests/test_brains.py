@@ -170,6 +170,25 @@ class SelfMemory(unittest.TestCase):
         self.assertEqual(calls[1][-2:], ["--conversation", "c1"])
         self.assertNotIn("Du bist Walkie", calls[1][2], "nicht bei jeder Frage wiederholen")
 
+    def test_switching_brains_keeps_the_conversation(self):
+        seen = []
+
+        def agy(argv, **kw):
+            return subprocess.CompletedProcess(argv, 0, stderr="", stdout=json.dumps(
+                {"conversation_id": "c1", "status": "SUCCESS", "response": "Hier ein Witz über Faultiere."}))
+
+        def codex(argv, **kw):
+            seen.append(" ".join(map(str, argv)) + str(kw.get("input") or ""))
+            out = "\n".join(json.dumps(e) for e in (
+                {"type": "thread.started", "thread_id": "t1"},
+                {"type": "item.completed", "item": {"type": "agent_message", "text": "Über Faultiere."}}))
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+        self.ask("antigravity", agy, "Erzähl einen Witz")
+        self.assertEqual(self.ask("codex", codex, "Worüber war dein Witz?"), "Über Faultiere.")
+        self.assertIn("Witz über Faultiere", seen[0], "das andere Modell kennt das Gespräch")
+        self.ask("codex", codex, "Und noch einer?")
+        self.assertNotIn("anderen Modell", seen[1], "nur einmal nachreichen")
+
     def test_codex_resumes_its_thread(self):
         calls = []
 

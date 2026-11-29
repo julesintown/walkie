@@ -706,6 +706,7 @@ def with_wording(message, spoken):
 
 SELF_MAX_TURNS = 40        # danach eine frische Unterhaltung: der Kontext wächst nicht endlos
 SELF_MAX_AGE = 12 * 3600   # s ohne Wortwechsel: dann auch neu anfangen
+SELF_RECENT = 8            # so viele Wortwechsel überstehen einen Wechsel des Denkmodells
 
 
 def _self_store(run_dir):
@@ -800,6 +801,26 @@ def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
     sessions_line = ", ".join(s.get("project") or k[:8] for k, s in sessions.items()) or "keine"
     system = SELF_SYSTEM.format(name=name, sessions=sessions_line)
     store = _self_store(run_dir)
+    recent = [e for e in store.get("_recent") or []
+              if isinstance(e, dict) and time.time() - e.get("ts", 0) < SELF_MAX_AGE]
+
+    def remember(brain_key, answer):
+        store["_recent"] = (recent + [{"user": text[-600:], "answer": str(answer)[-600:],
+                                       "brain": brain_key, "ts": time.time()}])[-SELF_RECENT:]
+        try:
+            _self_save(run_dir, store)
+        except OSError as ex:
+            log(f"self: {ex}")
+
+    def carried(brain_key, since):
+        """Was der Nutzer inzwischen mit einem anderen Denkmodell besprochen hat – vorne
+        mitgeben, damit ein Modellwechsel (Ausfall, andere Einstellung) das Gespräch nicht
+        abreißt („Worüber war dein Witz?“)."""
+        missed = [e for e in recent if e.get("brain") != brain_key and e.get("ts", 0) > since]
+        if not missed:
+            return ""
+        lines = "\n".join(f"Nutzer: {e['user']}\nDu: {e['answer']}" for e in missed)
+        return f"(Bisher in diesem Gespräch, mit einem anderen Modell:\n{lines})\n\n"
     order = brains(env)
     order.sort(key=lambda b: _brain_down.get(b, 0) > time.time())
     for brain in order:
@@ -815,6 +836,7 @@ def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
             # beim Fortsetzen ändert sich die Liste der Sessions: kurz mitgeben
             said = f"(Laufende Sessions: {sessions_line})\n{text}" \
                 if attempt and key != "claude" else text
+            said = carried(key, saved.get("ts", 0) if attempt else 0) + said
             try:
                 if key == "claude":
                     answer, new = _self_claude(brain, system, said, attempt, env, cwd, model)
@@ -837,10 +859,14 @@ def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
                 except OSError as ex:
                     log(f"self: {ex}")
             if answer:
+                remember(key, answer)
                 return answer
         _brain_down[brain] = time.time() + BRAIN_PAUSE
-    try:                                                  # z. B. nur Gemini: ohne Verlauf
-        return ask_model(f"{system}\n\n{text}", env, cwd, 120, log=log)
+    try:                                                  # z. B. nur Gemini: Verlauf vorne mit
+        answer = ask_model(f"{system}\n\n{carried('other', 0)}{text}", env, cwd, 120, log=log)
+        if answer:
+            remember("other", answer)
+        return answer
     except Exception as ex:  # noqa: BLE001
         log(f"self: {ex}")
         return ""
