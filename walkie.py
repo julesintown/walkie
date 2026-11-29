@@ -2355,7 +2355,10 @@ class Walkie(QWidget):
                 gap = max(2.0, min(self.silence_limit, S.get("WALKIE_SILENCE")))
                 self.answer_voice = max(getattr(self, "answer_voice", 0), self.rec_start)
             elif self.free_speech(self.answer_req):   # Antwort auf eine Frage einer Session:
-                most, gap = TALK_MAX, 2.0             # frei formuliert, so lang wie gesprochen
+                # frei formuliert, so lang wie gesprochen – mit derselben Pause wie freies
+                # Reden („Stille bis Absenden“): fest 2 s schnitten jeden ab, der mitten in der
+                # Antwort kurz überlegt, und im Headset-Modus kommt die Taste zum Beenden nicht an
+                most, gap = TALK_MAX, max(2.0, S.get("WALKIE_SILENCE"))
             if most == TALK_MAX and now - self.rec_start >= TALK_MAX - TALK_WARN \
                     and not self.talk_warned:
                 self.talk_warned = True               # gleich ist Schluss: hörbar warnen

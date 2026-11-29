@@ -1517,6 +1517,31 @@ class WalkieTest(unittest.TestCase):
         b.rec_proc = None
         b.answer_req = None
 
+    def test_reply_to_a_question_survives_a_thinking_pause(self):
+        """Antwort auf eine Frage (auch des Walkies selbst): eine kurze Denkpause beendet sie
+        nicht mehr nach 2 s, sondern erst nach „Stille bis Absenden“."""
+        import time
+        from unittest.mock import Mock
+        b = self.b
+        now = time.time()
+        b.rec_proc = Mock()
+        b.rec_file = str(TMP / "reply-pause.wav")
+        Path(b.rec_file).touch()
+        b.pending["q"] = {"session": "S", "who": "x", "tool": "", "kind": "reply"}
+        b.answer_req = "q"
+        b.rec_start, b.rec_pos, b.noise = now - 8, 0, 0.001
+        pause = max(2.0, self.ev.S.get("WALKIE_SILENCE"))
+        b.answer_voice = now - 2.5                    # überlegt kurz – früher schon Schluss
+        b.stop_listening = Mock()
+        b.check_silence()
+        self.assertEqual(b.stop_listening.called, pause <= 2.5)
+        b.answer_voice = now - pause - 0.5
+        b.check_silence()
+        b.stop_listening.assert_called()
+        b.pending.pop("q", None)
+        b.rec_proc = None
+        b.answer_req = None
+
     def test_laptop_mic_room_noise_does_not_keep_talk_open(self):
         """Laptop-Mikro (Windows): erst Nullen, dann Raumrauschen. Die Nullen sind kein
         Grundrauschen, und leise Geräusche nach dem Sprechen halten das Mikro nicht offen."""
