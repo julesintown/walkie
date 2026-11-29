@@ -65,6 +65,9 @@ Afterwards, right-click the figure and choose *Settings …*. **Sprache / Langua
 and German for menus, announcements, speech recognition and the reading voice.
 You can also open the window with `walkie gui`.
 
+Ask Walkie itself how something works (*"how do I end a recording?"*) – it answers from its
+manual, [HELP.md](HELP.md).
+
 ### 🔒 Local first
 Speech recognition (Whisper) and the voice (Piper) run on your machine. Details below.
 

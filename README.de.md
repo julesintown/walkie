@@ -68,6 +68,9 @@ Rechtsklick auf die Figur → *Einstellungen …*. Mit **Sprache / Language** we
 Deutsch und Englisch. Menüs, Ansagen, Erkennung und Vorlesestimme wechseln gemeinsam.
 Das Fenster lässt sich auch mit `walkie gui` öffnen.
 
+Wie etwas funktioniert, kannst du den Walkie selbst fragen (*„Wie beende ich eine Aufnahme?“*) –
+er antwortet aus seinem Handbuch, [HELP.md](HELP.md).
+
 ### 🔒 Lokal zuerst
 Spracherkennung (Whisper) und Stimme (Piper) laufen auf deinem Rechner. Details unten.
 

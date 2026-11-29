@@ -76,9 +76,14 @@ Targets:
   If you can answer it well right away without the web or current data (small talk, a sound or
   microphone check, a general knowledge question), also give the spoken answer in "reply": at
   most 4 short sentences, natural, in the user's language, no markdown. Otherwise "reply": "".
-  NOT feedback, ideas or questions about the voice
-  assistant itself, its behaviour or its settings: those belong to the session "in_conversation"
-  (the user is probably developing or testing it there). NOT a task or research request right
+  For questions about how the assistant itself works always "reply": "" – it answers from its
+  manual, you do not have it.
+  Questions about how to USE the voice assistant itself (how to end a recording,
+  what a button does, how to change a setting, why it behaved a certain way) are "self" too: it
+  knows its own manual. Only feedback, bug reports and change requests about the assistant go to
+  a session – the one working on the assistant's own code (project named like the assistant,
+  e.g. "walkie"), otherwise the session "in_conversation" (the user is probably developing or
+  testing it there). NOT a task or research request right
   after the user had a session opened empty ("just_opened_empty"): they opened it for exactly
   that work, so it goes to that session.
 - "show": the user only wants to SEE a session's window (bring it to the front); nothing is
@@ -791,6 +796,27 @@ def _self_agy(system, text, sid, env, cwd):
     return answer, data.get("conversation_id") or sid
 
 
+HELP_FILE = Path(__file__).resolve().parent / "HELP.md"
+
+
+def help_text():
+    """Walkies Handbuch (HELP.md, englisch) – damit er Fragen zu sich selbst beantworten kann."""
+    try:
+        return HELP_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _with_help(text):
+    """Das Handbuch einmal am Anfang eines eigenen Gesprächs mitgeben: Es bleibt im Verlauf,
+    fortgesetzte Fragen brauchen es nicht noch einmal (kein Mitschicken bei jeder Frage)."""
+    manual = help_text()
+    if not manual:
+        return text
+    return ("(Your own manual – use it when the user asks how you, the Walkie, work; answer in "
+            f"the user's language, briefly:\n<manual>\n{manual}\n</manual>)\n\n{text}")
+
+
 def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
              log=lambda m: None):
     """Antwort des Walkies selbst – mit Gedächtnis: Claude, Codex und Antigravity setzen je eine
@@ -837,6 +863,8 @@ def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
             said = f"(Laufende Sessions: {sessions_line})\n{text}" \
                 if attempt and key != "claude" else text
             said = carried(key, saved.get("ts", 0) if attempt else 0) + said
+            if not attempt:                            # neues Gespräch: Handbuch einmal vorne
+                said = _with_help(said)
             try:
                 if key == "claude":
                     answer, new = _self_claude(brain, system, said, attempt, env, cwd, model)
@@ -863,7 +891,8 @@ def ask_self(text, run_dir, name, sessions, env=None, cwd=None, model="haiku",
                 return answer
         _brain_down[brain] = time.time() + BRAIN_PAUSE
     try:                                                  # z. B. nur Gemini: Verlauf vorne mit
-        answer = ask_model(f"{system}\n\n{carried('other', 0)}{text}", env, cwd, 120, log=log)
+        answer = ask_model(f"{system}\n\n{_with_help(carried('other', 0) + text)}", env, cwd, 120,
+                           log=log)
         if answer:
             remember("other", answer)
         return answer

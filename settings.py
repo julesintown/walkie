@@ -238,7 +238,7 @@ SCHEMA = [
             "Kein Ton: keine Ansagen, keine vorgelesenen Antworten, keine Signaltöne und kein "
             "Zuhören von selbst. Per Taste reden geht weiter."),
     Setting("WALKIE_SILENCE", "float", 7.0, "voice", "Stille bis Absenden (Sekunden)",
-            "Beim Gespräch per Doppelklick.", min=2, max=30),
+            "Pause nach dem letzten Wort, bevor gesendet wird – beim freien Reden und bei Antworten auf Fragen. Im Headset-Modus beendet sie die Aufnahme, weil die Taste dort oft nicht ankommt.", min=2, max=30),
     Setting("WALKIE_SELF_MODEL", "choice", "sonnet", "voice", "Modell, wenn der Walkie selbst antwortet",
             "Für Fragen und Recherche ohne passende Session (mit Websuche).",
             [("haiku", "Haiku – schnell"), ("sonnet", "Sonnet – gründlicher"), ("opus", "Opus")]),
