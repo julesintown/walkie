@@ -41,15 +41,13 @@
     <Anim>
       <Name>Walk</Name>
       <Index>1</Index>
-      <FrameWidth>190</FrameWidth>
-      <FrameHeight>314</FrameHeight>
+      <FrameWidth>192</FrameWidth>
+      <FrameHeight>384</FrameHeight>
       <Durations>
-        <Duration>5</Duration>
-        <Duration>4</Duration>
-        <Duration>5</Duration>
-        <Duration>5</Duration>
-        <Duration>4</Duration>
-        <Duration>5</Duration>
+        <Duration>8</Duration>
+        <Duration>8</Duration>
+        <Duration>8</Duration>
+        <Duration>8</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -87,8 +85,8 @@
     <Anim>
       <Name>Charge</Name>
       <Index>4</Index>
-      <FrameWidth>200</FrameWidth>
-      <FrameHeight>346</FrameHeight>
+      <FrameWidth>242</FrameWidth>
+      <FrameHeight>404</FrameHeight>
       <Durations>
         <Duration>14</Duration>
         <Duration>9</Duration>
@@ -131,8 +129,8 @@
     <Anim>
       <Name>Hurt</Name>
       <Index>7</Index>
-      <FrameWidth>240</FrameWidth>
-      <FrameHeight>364</FrameHeight>
+      <FrameWidth>280</FrameWidth>
+      <FrameHeight>418</FrameHeight>
       <Durations>
         <Duration>3</Duration>
         <Duration>7</Duration>
@@ -238,7 +236,7 @@
     <Anim>
       <Name>Fall</Name>
       <Index>13</Index>
-      <FrameWidth>232</FrameWidth>
+      <FrameWidth>240</FrameWidth>
       <FrameHeight>426</FrameHeight>
       <Durations>
         <Duration>5</Duration>
@@ -254,8 +252,8 @@
     <Anim>
       <Name>Jump</Name>
       <Index>14</Index>
-      <FrameWidth>232</FrameWidth>
-      <FrameHeight>362</FrameHeight>
+      <FrameWidth>280</FrameWidth>
+      <FrameHeight>426</FrameHeight>
       <Durations>
         <Duration>6</Duration>
         <Duration>6</Duration>
@@ -285,10 +283,14 @@
       <FrameWidth>220</FrameWidth>
       <FrameHeight>376</FrameHeight>
       <Durations>
-        <Duration>30</Duration>
-        <Duration>4</Duration>
-        <Duration>10</Duration>
-        <Duration>12</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
+        <Duration>7</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -310,8 +312,8 @@
     <Anim>
       <Name>SitEdge</Name>
       <Index>18</Index>
-      <FrameWidth>182</FrameWidth>
-      <FrameHeight>222</FrameHeight>
+      <FrameWidth>210</FrameWidth>
+      <FrameHeight>252</FrameHeight>
       <Durations>
         <Duration>24</Duration>
         <Duration>18</Duration>
