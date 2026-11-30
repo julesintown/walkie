@@ -41,13 +41,15 @@
     <Anim>
       <Name>Walk</Name>
       <Index>1</Index>
-      <FrameWidth>192</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>190</FrameWidth>
+      <FrameHeight>314</FrameHeight>
       <Durations>
-        <Duration>8</Duration>
-        <Duration>8</Duration>
-        <Duration>8</Duration>
-        <Duration>8</Duration>
+        <Duration>5</Duration>
+        <Duration>4</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>4</Duration>
+        <Duration>5</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -85,41 +87,35 @@
     <Anim>
       <Name>Charge</Name>
       <Index>4</Index>
-      <FrameWidth>222</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>200</FrameWidth>
+      <FrameHeight>346</FrameHeight>
       <Durations>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>7</Duration>
-        <Duration>12</Duration>
-        <Duration>20</Duration>
-        <Duration>44</Duration>
-        <Duration>18</Duration>
+        <Duration>14</Duration>
+        <Duration>9</Duration>
+        <Duration>8</Duration>
+        <Duration>11</Duration>
+        <Duration>8</Duration>
+        <Duration>8</Duration>
+        <Duration>11</Duration>
+        <Duration>8</Duration>
+        <Duration>15</Duration>
+        <Duration>45</Duration>
       </Durations>
     </Anim>
     <Anim>
       <Name>Nod</Name>
       <Index>5</Index>
-      <FrameWidth>192</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>194</FrameWidth>
+      <FrameHeight>324</FrameHeight>
       <Durations>
-        <Duration>12</Duration>
-        <Duration>4</Duration>
-        <Duration>4</Duration>
-        <Duration>4</Duration>
-        <Duration>5</Duration>
+        <Duration>9</Duration>
         <Duration>3</Duration>
-        <Duration>4</Duration>
-        <Duration>8</Duration>
+        <Duration>3</Duration>
+        <Duration>3</Duration>
+        <Duration>3</Duration>
+        <Duration>3</Duration>
+        <Duration>3</Duration>
+        <Duration>6</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -135,11 +131,12 @@
     <Anim>
       <Name>Hurt</Name>
       <Index>7</Index>
-      <FrameWidth>456</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>240</FrameWidth>
+      <FrameHeight>364</FrameHeight>
       <Durations>
-        <Duration>12</Duration>
-        <Duration>12</Duration>
+        <Duration>3</Duration>
+        <Duration>7</Duration>
+        <Duration>14</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -176,13 +173,22 @@
     <Anim>
       <Name>Eat</Name>
       <Index>10</Index>
-      <FrameWidth>192</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>196</FrameWidth>
+      <FrameHeight>344</FrameHeight>
       <Durations>
-        <Duration>24</Duration>
-        <Duration>31</Duration>
-        <Duration>39</Duration>
-        <Duration>21</Duration>
+        <Duration>6</Duration>
+        <Duration>5</Duration>
+        <Duration>3</Duration>
+        <Duration>8</Duration>
+        <Duration>6</Duration>
+        <Duration>3</Duration>
+        <Duration>9</Duration>
+        <Duration>7</Duration>
+        <Duration>6</Duration>
+        <Duration>8</Duration>
+        <Duration>7</Duration>
+        <Duration>5</Duration>
+        <Duration>7</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -232,26 +238,29 @@
     <Anim>
       <Name>Fall</Name>
       <Index>13</Index>
-      <FrameWidth>456</FrameWidth>
-      <FrameHeight>452</FrameHeight>
+      <FrameWidth>232</FrameWidth>
+      <FrameHeight>426</FrameHeight>
       <Durations>
-        <Duration>8</Duration>
-        <Duration>7</Duration>
-        <Duration>8</Duration>
-        <Duration>7</Duration>
-        <Duration>8</Duration>
-        <Duration>7</Duration>
-        <Duration>8</Duration>
-        <Duration>7</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
+        <Duration>5</Duration>
       </Durations>
     </Anim>
     <Anim>
       <Name>Jump</Name>
       <Index>14</Index>
-      <FrameWidth>456</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>232</FrameWidth>
+      <FrameHeight>362</FrameHeight>
       <Durations>
-        <Duration>60</Duration>
+        <Duration>6</Duration>
+        <Duration>6</Duration>
+        <Duration>8</Duration>
+        <Duration>12</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -273,10 +282,13 @@
     <Anim>
       <Name>ClimbRest</Name>
       <Index>16</Index>
-      <FrameWidth>456</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>220</FrameWidth>
+      <FrameHeight>376</FrameHeight>
       <Durations>
-        <Duration>60</Duration>
+        <Duration>30</Duration>
+        <Duration>4</Duration>
+        <Duration>10</Duration>
+        <Duration>12</Duration>
       </Durations>
     </Anim>
     <Anim>
@@ -298,26 +310,33 @@
     <Anim>
       <Name>SitEdge</Name>
       <Index>18</Index>
-      <FrameWidth>192</FrameWidth>
-      <FrameHeight>264</FrameHeight>
+      <FrameWidth>182</FrameWidth>
+      <FrameHeight>222</FrameHeight>
       <Durations>
-        <Duration>60</Duration>
+        <Duration>24</Duration>
+        <Duration>18</Duration>
+        <Duration>14</Duration>
+        <Duration>5</Duration>
+        <Duration>35</Duration>
       </Durations>
     </Anim>
     <Anim>
       <Name>Turn</Name>
       <Index>19</Index>
-      <FrameWidth>456</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>204</FrameWidth>
+      <FrameHeight>330</FrameHeight>
       <Durations>
         <Duration>3</Duration>
         <Duration>3</Duration>
-        <Duration>4</Duration>
         <Duration>3</Duration>
         <Duration>3</Duration>
-        <Duration>3</Duration>
-        <Duration>3</Duration>
-        <Duration>4</Duration>
+        <Duration>2</Duration>
+        <Duration>2</Duration>
+        <Duration>2</Duration>
+        <Duration>2</Duration>
+        <Duration>2</Duration>
+        <Duration>2</Duration>
+        <Duration>2</Duration>
         <Duration>3</Duration>
       </Durations>
     </Anim>
@@ -355,15 +374,50 @@
     </Anim>
     <Anim>
       <Name>Cringe</Name>
-      <CopyOf>Hurt</CopyOf>
+      <Index>21</Index>
+      <FrameWidth>196</FrameWidth>
+      <FrameHeight>330</FrameHeight>
+      <Durations>
+        <Duration>5</Duration>
+        <Duration>11</Duration>
+        <Duration>5</Duration>
+        <Duration>6</Duration>
+      </Durations>
     </Anim>
     <Anim>
       <Name>Wake</Name>
-      <CopyOf>Hop</CopyOf>
+      <Index>22</Index>
+      <FrameWidth>198</FrameWidth>
+      <FrameHeight>330</FrameHeight>
+      <Durations>
+        <Duration>6</Duration>
+        <Duration>6</Duration>
+        <Duration>3</Duration>
+        <Duration>6</Duration>
+        <Duration>3</Duration>
+        <Duration>8</Duration>
+        <Duration>4</Duration>
+        <Duration>4</Duration>
+        <Duration>4</Duration>
+        <Duration>6</Duration>
+      </Durations>
     </Anim>
     <Anim>
       <Name>LookUp</Name>
-      <CopyOf>Hop</CopyOf>
+      <Index>23</Index>
+      <FrameWidth>198</FrameWidth>
+      <FrameHeight>364</FrameHeight>
+      <Durations>
+        <Duration>3</Duration>
+        <Duration>3</Duration>
+        <Duration>4</Duration>
+        <Duration>5</Duration>
+        <Duration>8</Duration>
+        <Duration>6</Duration>
+        <Duration>4</Duration>
+        <Duration>3</Duration>
+        <Duration>5</Duration>
+      </Durations>
     </Anim>
   </Anims>
 </AnimData>

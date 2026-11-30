@@ -1171,7 +1171,10 @@ class Walkie(QWidget):
         elif m == "fall":
             a.play(next((n for n in ("Fall", "Hop") if a.s.has(n)), "Idle"), side[1])
         elif m == "jump":
-            a.play(next((n for n in ("Jump", "Hop", "Fall") if a.s.has(n)), "Walk"), side[0])
+            # Absprung bis Scheitel einmal abspielen, dann den Scheitel halten, bis Fall übernimmt
+            name = next((n for n in ("Jump", "Hop", "Fall") if a.s.has(n)), "Walk")
+            if not (a.name == name and a.done):
+                a.play(name, side[0], once=name == "Jump")
         elif m in ("wall", "ceiling"):
             name, row, _rot = self.pose()
             a.play(name, row)
@@ -1186,7 +1189,13 @@ class Walkie(QWidget):
         elif self.view == "attention":
             a.play("Hop" if a.s.has("Hop") else "LookUp", side[1])
         elif self.view == "error":
-            a.play("Hurt" if a.s.has("Hurt") else "Idle", side[1])
+            # Hurt ist beim Walkie die Landung nach tiefem Fall; Fehler zeigt er als Zusammenzucken,
+            # das in der letzten Pose stehen bleibt statt sich zu wiederholen
+            if a.s.has("Cringe"):
+                if not (a.name == "Cringe" and a.done):
+                    a.play("Cringe", side[1], once=True)
+            else:
+                a.play("Hurt" if a.s.has("Hurt") else "Idle", side[1])
         elif self.turn_from:
             if a.name == "Turn" and a.done:        # Drehung fertig -> neue Richtung
                 self.turn_from = 0

@@ -42,5 +42,18 @@ class FrameEdgeTest(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+class WalkieAnimsTest(unittest.TestCase):
+    """Der Walkie bringt eigene Bilder für alles mit, was die App von ihm abspielt – auch
+    Zusammenzucken (Fehler), Aufwachen und Hochschauen – statt Kopien anderer Animationen."""
+
+    def test_walkie_has_own_sheets_for_every_anim(self):
+        folder = FIGURES / "walkie"
+        names = [a.findtext("Name") for a in ET.parse(folder / "AnimData.xml").getroot().iter("Anim")]
+        for name in ("Jump", "Fall", "Hurt", "Cringe", "Wake", "LookUp", "SitEdge", "ClimbRest"):
+            self.assertIn(name, names)
+        missing = [n for n in names if not (folder / f"{n}-Anim.png").exists()]
+        self.assertEqual(missing, [])
+
+
 if __name__ == "__main__":
     unittest.main()
