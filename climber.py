@@ -142,12 +142,14 @@ class Climber:
             return
         if self.target is None:
             r = self.rnd()
-            if r < 0.004 and "SitEdge" in env["can"]:
-                self.mode, self.timer = "edge", int(150 + self.rnd() * 450)
+            # Hinsetzen ist auf der Kante das Häufigste – es ist die einzige Pose, in der er
+            # einen frontal anschaut
+            if r < 0.01 and "SitEdge" in env["can"]:
+                self.mode, self.timer = "edge", int(300 + self.rnd() * 600)
                 return
-            if r < 0.006:                      # einfach runterspringen
+            if r < 0.012:                      # einfach runterspringen
                 self.target = x1 - 30 if self.fx - x1 < x2 - self.fx else x2 + 30
-            elif r < 0.02:
+            elif r < 0.025:
                 self.target = x1 + 20 + self.rnd() * max(0, x2 - x1 - 40)
         if self.target is not None:
             dx = self.target - self.fx

@@ -271,10 +271,13 @@
     <Anim>
       <Name>ClimbRest</Name>
       <Index>16</Index>
-      <FrameWidth>456</FrameWidth>
-      <FrameHeight>384</FrameHeight>
+      <FrameWidth>220</FrameWidth>
+      <FrameHeight>376</FrameHeight>
       <Durations>
-        <Duration>60</Duration>
+        <Duration>30</Duration>
+        <Duration>4</Duration>
+        <Duration>10</Duration>
+        <Duration>12</Duration>
       </Durations>
     </Anim>
     <Anim>
