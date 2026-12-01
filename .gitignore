@@ -24,3 +24,7 @@ Russpelz/
 
 # Recherchen und Audits (lokal, nicht ins Repo)
 research/
+
+# Quellpakete der Walkie-Grafik (Zips, Rohzeichnungen, Review) – lokal, nicht ins Repo;
+# genutzt werden nur die Sprites in figures/walkie/
+figures/*.zip

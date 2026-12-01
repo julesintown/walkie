@@ -1,6 +1,14 @@
-# Walkie
+<p align="center">
+  <img src="docs/media/walkie-head-sticker.png" width="200" alt="Walkie">
+</p>
 
-**Talk to Claude Code through your headphones.**
+<h1 align="center">Walkie</h1>
+
+<p align="center"><b>Talk to Claude Code through your headphones.</b></p>
+
+<p align="center">
+  <img src="docs/media/cast.png" width="760" alt="Walkie">
+</p>
 
 You kick off a refactor, go make coffee, and halfway down the hall your headphones say:
 *"Needs you: run the migrations?"* You say *"yes"*. Done. Back at the desk, a little companion is
@@ -58,6 +66,12 @@ Drop it and it falls onto the window below. It walks along window edges and ride
 move them, climbs the screen edges, crawls along the top – and when a session starts working, it
 hops onto that terminal and works along. Want a different look? Any Shimeji pack imports with
 one command.
+
+<p align="center">
+  <img src="docs/media/idle.gif" height="110" alt="idle"> <img src="docs/media/walk.gif" height="110" alt="walking"> <img src="docs/media/listen.gif" height="110" alt="listening"> <img src="docs/media/working.gif" height="110" alt="working"> <img src="docs/media/sleep.gif" height="110" alt="sleeping"> <img src="docs/media/sit.gif" height="110" alt="sitting on a window edge">
+  <br>
+  <sub>Hanging out · walking · listening (the ears light up) · working along · asleep · sitting on a window edge</sub>
+</p>
 
 ### ⚙️ Settings you'll actually find
 On first start, a short guide walks you through language, agent, microphone and headphones.

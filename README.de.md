@@ -1,6 +1,14 @@
-# Walkie
+<p align="center">
+  <img src="docs/media/walkie-head-sticker.png" width="200" alt="Walkie">
+</p>
 
-**Mit Claude Code über Kopfhörer reden.**
+<h1 align="center">Walkie</h1>
+
+<p align="center"><b>Mit Claude Code über Kopfhörer reden.</b></p>
+
+<p align="center">
+  <img src="docs/media/cast.png" width="760" alt="Walkie">
+</p>
 
 Du stößt ein Refactoring an, holst dir einen Kaffee, und auf halbem Weg sagt dein Kopfhörer:
 *„Braucht dich: Migrationen ausführen?“* Du sagst *„ja“*. Erledigt. Zurück am Schreibtisch sitzt
@@ -61,6 +69,12 @@ Loslassen, und er fällt aufs Fenster darunter. Er läuft auf Fensterkanten und 
 Fenster verschiebst, klettert an den Bildschirmrändern hoch, krabbelt oben entlang – und fängt
 eine Session an zu arbeiten, hüpft er auf deren Terminal und arbeitet sichtbar mit. Lieber ein
 anderes Aussehen? Jedes Shimeji-Paket lässt sich mit einem Befehl übernehmen.
+
+<p align="center">
+  <img src="docs/media/idle.gif" height="110" alt="wartet"> <img src="docs/media/walk.gif" height="110" alt="läuft"> <img src="docs/media/listen.gif" height="110" alt="hört zu"> <img src="docs/media/working.gif" height="110" alt="arbeitet"> <img src="docs/media/sleep.gif" height="110" alt="schläft"> <img src="docs/media/sit.gif" height="110" alt="sitzt auf der Fensterkante">
+  <br>
+  <sub>Abhängen · laufen · zuhören (die Ohren leuchten) · mitarbeiten · schlafen · auf der Fensterkante sitzen</sub>
+</p>
 
 ### ⚙️ Einstellungen, die man findet
 Beim ersten Start führt ein Assistent durch Sprache, Agent, Mikrofon und Kopfhörer. Danach:
