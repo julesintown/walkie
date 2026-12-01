@@ -128,7 +128,8 @@ Open them with right-click → *Settings …*, `walkie gui`, `walkie settings` (
 
 **Figure**
 - `WALKIE_SPRITE` – a different figure (folder); Shimeji packs import with `walkie sprite import`.
-- `WALKIE_SCALE` – size.
+- `WALKIE_SCALE` – size (2–8, tenths allowed, default 4).
+- `WALKIE_ACTIVITY` – liveliness: 0 sits still, 5 normal, 10 walks, climbs and does tricks a lot.
 
 **Headphones**
 - `WALKIE_HEADSET` – which headset (auto, off or an exact name).

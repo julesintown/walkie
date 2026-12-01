@@ -162,5 +162,7 @@
  "Kommt nur zum Zug, wenn du ihn ausdrücklich ansprichst (z. B. „frag Codex …“): öffnet dafür eine neue Session. Claude-, Codex- und Antigravity-Sessions kann der Begleiter danach vorlesen und weiter ansprechen.": "Only used when you address it explicitly (e.g. “ask Codex …”): opens a new session for it. Walkie can then read Claude, Codex and Antigravity sessions aloud and keep talking to them.",
  "Antigravity-Modell fürs Denken": "Antigravity model for thinking",
  "Leer = Antigravitys Standard. Schneller: ein Flash-Modell, z. B. gemini-3.8-flash-low (Liste: agy models).": "Empty = Antigravity's default. Faster: a Flash model, e.g. gemini-3.8-flash-low (list: agy models).",
- "Pause nach dem letzten Wort, bevor gesendet wird – beim freien Reden und bei Antworten auf Fragen. Im Headset-Modus beendet sie die Aufnahme, weil die Taste dort oft nicht ankommt.": "Pause after your last word before sending – for free talk and for answers to questions. In headset mode it ends the recording, because the button often doesn't arrive there."
+ "Pause nach dem letzten Wort, bevor gesendet wird – beim freien Reden und bei Antworten auf Fragen. Im Headset-Modus beendet sie die Aufnahme, weil die Taste dort oft nicht ankommt.": "Pause after your last word before sending – for free talk and for answers to questions. In headset mode it ends the recording, because the button often doesn't arrive there.",
+ "Bewegungsfreude": "Liveliness",
+ "0 = sitzt still an seinem Platz, 5 = normal, 10 = läuft, klettert und turnt viel herum.": "0 = sits still in its spot, 5 = normal, 10 = walks, climbs and does tricks a lot."
 }

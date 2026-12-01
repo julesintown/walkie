@@ -760,14 +760,32 @@ class SettingsWindow(QWidget):
         self.fill_installed()
         custom = QPushButton(t("Eigener Ordner …"))
         custom.clicked.connect(self.pick_sprite_folder)
+        c.lay.addWidget(hbox(custom, None))
+        c = self.card(pg, t("Größe & Bewegung"))
+        # Größe in Zehnteln, damit man auch „etwas größer“ einstellen kann
         scale = QSlider(Qt.Orientation.Horizontal)
-        scale.setRange(2, 8)
-        scale.setValue(S.get("WALKIE_SCALE"))
-        scale.setFixedWidth(180)
-        scale_lbl = label(f"{S.get('WALKIE_SCALE')}×", "muted", wrap=False)
-        scale.valueChanged.connect(lambda v: scale_lbl.setText(f"{v}×"))
-        scale.sliderReleased.connect(lambda: self.save("WALKIE_SCALE", scale.value()))
-        c.lay.addWidget(hbox(custom, None, label(t("Größe"), "rowTitle", wrap=False), scale, scale_lbl))
+        scale.setRange(20, 80)
+        scale.setValue(round(S.get("WALKIE_SCALE") * 10))
+        scale.setFixedWidth(220)
+        scale_lbl = label(f"{S.get('WALKIE_SCALE'):g}×", "muted", wrap=False)
+        scale_lbl.setFixedWidth(70)
+        scale.valueChanged.connect(lambda v: scale_lbl.setText(f"{v / 10:g}×"))
+        scale.sliderReleased.connect(lambda: self.save("WALKIE_SCALE", scale.value() / 10))
+        self.add_row(c, t("Größe"), t("Wie groß der Walkie auf dem Bildschirm ist. Standard: 4×."),
+                     hbox(scale, scale_lbl))
+        moods = [t("sitzt still"), t("sehr ruhig"), t("ruhig"), t("ruhig"), t("gemütlich"),
+                 t("normal"), t("munter"), t("munter"), t("lebhaft"), t("lebhaft"), t("quirlig")]
+        act = QSlider(Qt.Orientation.Horizontal)
+        act.setRange(0, 10)
+        act.setValue(S.get("WALKIE_ACTIVITY"))
+        act.setFixedWidth(220)
+        act_lbl = label(moods[S.get("WALKIE_ACTIVITY")], "muted", wrap=False)
+        act_lbl.setFixedWidth(70)
+        act.valueChanged.connect(lambda v: act_lbl.setText(moods[v]))
+        act.valueChanged.connect(lambda v: self.save("WALKIE_ACTIVITY", v))
+        self.add_row(c, t("Bewegungsfreude"),
+                     t("Von still an seinem Platz sitzen bis viel herumlaufen, klettern und "
+                       "Kunststücke machen."), hbox(act, act_lbl))
 
         return pg
 

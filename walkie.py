@@ -78,6 +78,17 @@ VOICE_OF_PEAK = 0.05                 # Sprechen = mind. dieser Anteil der lautes
 NOISE_CALIBRATE_S = 0.85             # so lange ab dem ersten hörbaren Stück wird das Grundrauschen gemessen
 VOICE_CONTRAST = 8                # lautestes / leisestes Zehntel der Aufnahme: ab hier ist Sprache drin
 CLIMB_CHANCE = 0.12                  # je Wander-Runde: zur Bildschirmkante laufen und hochklettern
+BASE_SIZE, BASE_SCALE = 170, 4       # Fenstergröße bei Standardgröße; wächst mit WALKIE_SCALE mit
+
+
+def window_size(scale):
+    """Fenster so groß, dass auch die größte Pose (Klettern) bei dieser Vergrößerung hineinpasst."""
+    return max(BASE_SIZE, round(BASE_SIZE * float(scale) / BASE_SCALE))
+
+
+def activity_factor():
+    """WALKIE_ACTIVITY (0–10) als Faktor: 0 = still, 1 = wie früher (5), 2 = doppelt so viel."""
+    return max(0, min(10, S.get("WALKIE_ACTIVITY"))) / 5
 LINUX = sys.platform.startswith("linux")   # Bluetooth-Profil, MPRIS, evdev: nur Linux
 OKAY_TAIL = 1.5                      # s: Kopfhörer spielt das „Okay“ verzögert aus
 TALK = "__talk__"                    # Zuhören für „reden“: danach weiterleiten oder selbst antworten
@@ -798,6 +809,7 @@ class Walkie(QWidget):
                          | Qt.WindowType.WindowStaysOnTopHint
                          | Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.SIZE = window_size(S.get("WALKIE_SCALE"))
         self.resize(self.SIZE, self.SIZE)
         self.bus = Bus()
         self.bus.state.connect(self.set_state)
@@ -919,7 +931,8 @@ class Walkie(QWidget):
         QTimer(self, timeout=self.refresh_panel).start(15000)
         QTimer(self, timeout=lambda: self.in_thread(self.housekeeping)).start(10 * 60 * 1000)
         QTimer(self, timeout=self.step).start(33)
-        QTimer(self, timeout=self.pick_target).start(WANDER_EVERY_MS)
+        self.wander_timer = QTimer(self, timeout=self.pick_target)
+        self.wander_timer.start(WANDER_EVERY_MS)
         QTimer(self, timeout=self.poll_events).start(100)
         self.rec_limit = QTimer(self, singleShot=True, timeout=self.stop_listening)
         self.level_timer = QTimer(self, timeout=self.check_silence)
@@ -967,7 +980,7 @@ class Walkie(QWidget):
     # ---------------- Klettern & Fensterkanten ----------------
     @property
     def climbing_on(self):
-        return S.get("WALKIE_CLIMB") and self.wander
+        return S.get("WALKIE_CLIMB") and self.wander and activity_factor() > 0
 
     def pose(self, mode=None, side=None, dirn=None, moving=None):
         """(Animation, Reihe, Drehung) an Wand/Decke. Figuren ohne eigene Kletterbilder
@@ -1064,7 +1077,7 @@ class Walkie(QWidget):
         if self.view == "thinking":
             kind = random.choice(["shake", "shake", "spin", "bounce", "turn"])
             self.fx_next = now + random.uniform(1.5, 4)
-        elif self.view == "idle" and not self.sleeping and random.random() < 0.002:
+        elif self.view == "idle" and not self.sleeping and random.random() < 0.002 * activity_factor():
             kind = random.choice(["spin", "bounce", "turn"])
             self.fx_next = now + 8
         else:
@@ -1119,6 +1132,17 @@ class Walkie(QWidget):
         elif c.mode in ("ceiling", "jump"):
             self.dir = c.dir
         self.place_figure(env)
+
+    def fit_window(self):
+        """Nach einer Größenänderung: Fenster mitwachsen lassen, Füße bleiben, wo sie waren."""
+        new = window_size(self.look[1])
+        old, self.SIZE = self.SIZE, new
+        if new == old:
+            return
+        x, y = self.x() + (old - new) / 2, self.y() + (old - new)
+        self.resize(new, new)
+        self.move(round(x), round(y))
+        self.cx_px, self.ground_px = new / 2, new - 12
 
     def place_figure(self, env):
         """Fenster so setzen, dass die Figur an Boden, Kante, Wand oder Decke anliegt."""
@@ -1238,23 +1262,26 @@ class Walkie(QWidget):
         return lo, max(lo, hi)
 
     def pick_target(self):
-        if self.sleeping or self.view != "idle" or self.term.visible:
+        m = activity_factor()
+        # Bewegungsfreude: je höher, desto öfter entscheidet er sich neu (bei 5 alle 12 s)
+        self.wander_timer.setInterval(int(min(30000, WANDER_EVERY_MS / max(m, 0.4))))
+        if m == 0 or self.sleeping or self.view != "idle" or self.term.visible:
             return
         if self.climb.mode != "floor":
             return                                 # auf Kante/Wand/Decke: climber.py wandert
-        if not self.action and random.random() < ACTION_CHANCE:
+        if not self.action and random.random() < ACTION_CHANCE * m:
             self.action = random.choice(["TailWhip", "Eat", "Rotate", "TailWhip", "Double"])
             return
-        if not self.wander or random.random() < 0.5:
+        if not self.wander or random.random() >= min(0.95, 0.5 * m):
             return
         lo, hi = self.walk_range()
         g = (self.screen() or QApplication.primaryScreen()).availableGeometry()
-        if self.climbing_on and random.random() < CLIMB_CHANCE:
+        if self.climbing_on and random.random() < min(0.5, CLIMB_CHANCE * m):
             # zur nächsten freien Bildschirmkante laufen (links nur, wenn keine Leiste im Weg)
             sides = [("right", hi)] + ([("left", lo)] if lo <= g.left() + 10 else [])
             self.climb_to, self.target_x = min(sides, key=lambda s: abs(s[1] - self.x()))
             return
-        self.target_x = self.x() + random.choice([-1, 1]) * random.randint(60, 250)
+        self.target_x = self.x() + random.choice([-1, 1]) * random.randint(60, int(150 + 100 * m))
         self.target_x = max(lo, min(self.target_x, hi))
 
     def refresh_panel(self):
@@ -1847,6 +1874,7 @@ class Walkie(QWidget):
             try:
                 self.anim = Animator(SpriteSet(*look))
                 self.look = look
+                self.fit_window()
             except Exception as ex:  # noqa: BLE001
                 notify(t("Figur lässt sich nicht laden: {ex}", ex=ex))
                 self.look = look              # nicht jede Sekunde erneut versuchen

@@ -141,7 +141,10 @@ SCHEMA = [
     # ---- Figur
     Setting("WALKIE_SPRITE", "path", "", "figure", "Figur (Sprite-Ordner)",
             "Leer = Walkie. Ordner mit AnimData.xml + *-Anim.png (siehe figures/CREDITS.md)."),
-    Setting("WALKIE_SCALE", "int", 4, "figure", "Größe", "Pixel-Vergrößerung.", min=2, max=8),
+    Setting("WALKIE_SCALE", "float", 4.0, "figure", "Größe", "Pixel-Vergrößerung.", min=2, max=8),
+    Setting("WALKIE_ACTIVITY", "int", 5, "figure", "Bewegungsfreude",
+            "0 = sitzt still an seinem Platz, 5 = normal, 10 = läuft, klettert und turnt viel herum.",
+            min=0, max=10),
 
     # ---- Kopfhörer
     Setting("WALKIE_HEADSET", "str", "auto", "headset", "Kopfhörer",

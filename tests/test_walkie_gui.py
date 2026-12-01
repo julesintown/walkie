@@ -152,6 +152,32 @@ class WalkieTest(unittest.TestCase):
                 desktop.device_stop.set()
                 desktop.deleteLater()
 
+    def test_window_grows_with_size_and_keeps_feet_in_place(self):
+        import settings
+        b = self.b
+        self.assertEqual(b.SIZE, 170)
+        b.move(500, 600)
+        bottom, center = b.y() + b.SIZE, b.x() + b.SIZE / 2
+        settings.set("WALKIE_SCALE", 6)
+        self.addCleanup(settings.set, "WALKIE_SCALE", 4)
+        b.apply_settings()
+        self.assertEqual((b.SIZE, b.width()), (255, 255))
+        self.assertEqual(b.y() + b.SIZE, bottom)
+        self.assertAlmostEqual(b.x() + b.SIZE / 2, center, delta=1)
+
+    def test_liveliness_zero_sits_still(self):
+        import settings
+        settings.set("WALKIE_ACTIVITY", 0)
+        self.addCleanup(settings.set, "WALKIE_ACTIVITY", 5)
+        b = self.b
+        b.view, b.sleeping = "idle", False
+        with patch.object(self.ev.random, "random", return_value=0.0):
+            for _ in range(20):
+                b.pick_target()
+        self.assertIsNone(b.target_x)
+        self.assertIsNone(b.action)
+        self.assertFalse(b.climbing_on)
+
     def test_priority_across_sessions(self):
         self.assertEqual(self.view(), "idle")
         self.hook("--plugin", "prompt", session_id="A")

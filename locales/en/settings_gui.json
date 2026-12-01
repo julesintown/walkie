@@ -131,10 +131,21 @@
  "pkexec fehlt – der Befehl liegt in der Zwischenablage (Terminal, einmalig).": "pkexec is missing – the command is on your clipboard (run it once in a terminal).",
  "{device} (nicht verbunden)": "{device} (not connected)",
  "{name} einrichten": "Set up {name}",
- "Los geht's": "Let's go",
  "Gerade erkennt Whisper (lokal). {why}": "Whisper (local) is recognizing right now. {why}",
  "{name} – Einstellungen": "{name} – Settings",
  "…nichts…": "…nothing…",
  "Tasten belegen (optional)": "Assign buttons (optional)",
- "Drück „Taste anlernen“ und dann eine Taste an deinem Kopfhörer – einmal, doppelt oder lang. In der markierten Zelle wählst du, was passieren soll. Du kannst das auch überspringen und später unter Einstellungen → Kopfhörer machen.": "Press “Learn button” and then a button on your headphones – once, twice or long. In the highlighted cell you choose what should happen. You can also skip this and do it later under Settings → Headphones."
+ "Drück „Taste anlernen“ und dann eine Taste an deinem Kopfhörer – einmal, doppelt oder lang. In der markierten Zelle wählst du, was passieren soll. Du kannst das auch überspringen und später unter Einstellungen → Kopfhörer machen.": "Press “Learn button” and then a button on your headphones – once, twice or long. In the highlighted cell you choose what should happen. You can also skip this and do it later under Settings → Headphones.",
+ "Größe & Bewegung": "Size & movement",
+ "Wie groß der Walkie auf dem Bildschirm ist. Standard: 4×.": "How big the Walkie is on screen. Default: 4×.",
+ "sitzt still": "sits still",
+ "sehr ruhig": "very calm",
+ "ruhig": "calm",
+ "gemütlich": "easygoing",
+ "normal": "normal",
+ "munter": "perky",
+ "lebhaft": "lively",
+ "quirlig": "bouncy",
+ "Bewegungsfreude": "Liveliness",
+ "Von still an seinem Platz sitzen bis viel herumlaufen, klettern und Kunststücke machen.": "From sitting still in its spot to walking, climbing and doing tricks a lot."
 }
