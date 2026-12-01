@@ -7,7 +7,12 @@
 <p align="center"><b>Talk to Claude Code through your headphones.</b></p>
 
 <p align="center">
-  <img src="docs/media/cast.png" width="760" alt="Walkie">
+  <img src="docs/media/pose-idle.png" height="105" alt="Walkie standing">
+  <img src="docs/media/pose-walk.png" height="105" alt="Walkie walking">
+  <img src="docs/media/pose-listen.png" height="110" alt="Walkie listening">
+  <img src="docs/media/pose-sit.png" height="117" alt="Walkie sitting on a window edge">
+  <img src="docs/media/pose-climb.png" height="144" alt="Walkie climbing">
+  <img src="docs/media/pose-sleep.png" height="84" alt="Walkie asleep">
 </p>
 
 You kick off a refactor, go make coffee, and halfway down the hall your headphones say:
@@ -87,25 +92,43 @@ Speech recognition (Whisper) and the voice (Piper) run on your machine. Details 
 
 ## Install
 
-**Windows (no Git, no WSL, no admin rights needed):** download
-[Walkie.exe](https://github.com/julesintown/walkie/releases/download/launcher/Walkie.exe) and
-double-click it, or paste this line into PowerShell:
+You need [Claude Code](https://claude.com/claude-code). Walkie connects itself to it.
+
+### Windows
+
+**[⬇ Download Walkie.exe](https://github.com/julesintown/walkie/releases/download/launcher/Walkie.exe)** and double-click it.
+
+Windows may warn about the unsigned exe: *More info → Run anyway*.
+
+### macOS and Linux
+
+Paste this line into a terminal:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/julesintown/walkie/main/install.sh | sh
+```
+
+### What happens next
+
+Setup takes 1–3 minutes and needs no admin rights. It brings its own Python, a voice and the
+speech recognition model, connects Walkie to Claude Code (including the Code tab of the Claude
+Desktop app) and adds Walkie with its icon to the Start menu, Launchpad or application menu.
+Then a short **Getting started** page opens: test your mic, check your headphones, learn a key.
+
+Open sessions also do Walkie's thinking with their own login, so no extra `claude` or sign-in is
+needed. Walkie updates itself from GitHub on start and every few hours. Start it again later from
+the app icon or with `walkie start`.
+
+<details>
+<summary><b>Other ways to install</b></summary>
+
+**Windows from PowerShell** (same as the exe, installs to `%LOCALAPPDATA%\walkie\app`):
 
 ```powershell
 irm https://raw.githubusercontent.com/julesintown/walkie/main/install.ps1 | iex
 ```
 
-It installs Walkie to `%LOCALAPPDATA%\walkie\app`, sets it up (1–3 minutes) and connects it to
-Claude Code, including the Code tab of the Claude Desktop app. Open sessions also do Walkie's
-thinking with their own login, so no extra `claude` or sign-in is needed. Walkie updates itself
-from GitHub on start and every few hours; the exe never needs replacing. Windows may show a
-SmartScreen warning for the unsigned exe: *More info → Run anyway*.
-
-**Start it like an app:** setup adds Walkie with its icon to the Start menu and desktop
-(Windows), to `~/Applications` so it shows up in Launchpad and Spotlight (macOS), or to the
-application menu (Linux). Clicking it starts Walkie or brings the figure back to the front.
-
-Walkie is developed and tested primarily with **Claude Code**. Open a Claude Code session and enter these commands one at a time.
+**From inside Claude Code**, one command at a time:
 
 ```
 /plugin marketplace add julesintown/walkie
@@ -113,16 +136,7 @@ Walkie is developed and tested primarily with **Claude Code**. Open a Claude Cod
 /walkie:start
 ```
 
-`/walkie:start` sets everything up on first run (1–3 minutes, no admin rights): its own
-Python environment, packages, a voice and the speech recognition model. Then a short
-**Getting started** page opens: test your mic, check your headphones, learn a key.
-
-**Headphone buttons on Linux:** If Walkie cannot read the media keys yet, open
-*Getting started → Unlock buttons* or run `walkie keys unlock` in a terminal. Your system asks for
-administrator approval once to install the udev rule. Reconnect the headset if needed.
-Walkie itself runs as your regular user.
-
-**Install from a terminal** (Linux/macOS):
+**From a Git clone** (Linux/macOS; updates with `git pull`):
 
 ```sh
 git clone https://github.com/julesintown/walkie.git
@@ -130,20 +144,34 @@ cd walkie
 ./install.sh
 ```
 
-On Windows, run `bin\walkie.cmd setup` in the cloned folder. Afterwards just type `walkie` to start it (the first time, this also sets it up).
-Setup can download Python with
-[uv](https://github.com/astral-sh/uv) if needed. Use `walkie start` to bring the figure back later.
-From the repository, use `./bin/walkie start` on Linux/macOS or `bin\walkie.cmd start` on Windows.
+On Windows, run `bin\walkie.cmd setup` in the cloned folder. Afterwards just type `walkie` to
+start it (the first time, this also sets it up). Setup can download Python with
+[uv](https://github.com/astral-sh/uv) if needed. From the repository, use `./bin/walkie start`
+on Linux/macOS or `bin\walkie.cmd start` on Windows.
 
-For a headless installation, run `walkie setup --no-start --no-assets`. This installs and checks
-the Python packages and skips the Piper voice and Whisper model downloads. Walkie can fetch missing
-models when it runs. Set `HF_HUB_OFFLINE=1` to use only local speech assets. Run `walkie setup`
-again with network access to add them. Setup reports missing speech assets or an agent CLI as
-warnings and exits with an error if the required installation checks fail. To run the same checks
-later, use `walkie doctor --allow-missing-agent`. Plain `walkie doctor` also requires the selected
-agent CLI.
+**Headless:** `walkie setup --no-start --no-assets` installs and checks the Python packages and
+skips the Piper voice and Whisper model downloads. Walkie can fetch missing models when it runs.
+Set `HF_HUB_OFFLINE=1` to use only local speech assets. Run `walkie setup` again with network
+access to add them. Setup reports missing speech assets or an agent CLI as warnings and exits
+with an error if the required installation checks fail. To run the same checks later, use
+`walkie doctor --allow-missing-agent`. Plain `walkie doctor` also requires the selected agent CLI.
 
-**Optional Codex CLI plugin** for session events:
+</details>
+
+<details>
+<summary><b>Headphone buttons on Linux</b></summary>
+
+If Walkie cannot read the media keys yet, open *Getting started → Unlock buttons* or run
+`walkie keys unlock` in a terminal. Your system asks for administrator approval once to install
+the udev rule. Reconnect the headset if needed. Walkie itself runs as your regular user.
+
+</details>
+
+<details>
+<summary><b>Codex and other agents</b></summary>
+
+Walkie is developed and tested primarily with Claude Code. The optional **Codex CLI plugin**
+adds session events:
 
 ```sh
 codex plugin marketplace add julesintown/walkie
@@ -152,6 +180,11 @@ codex plugin add walkie@walkie
 
 For voice conversations with Codex, select *Primary agent → Codex* in Walkie’s settings and
 restart Walkie. If the CLI asks for approval to run the plugin hooks, approve them.
+
+</details>
+
+<details>
+<summary><b>Dictation details</b></summary>
 
 For hands-free dictation, a click acknowledges the button press. Speak after the rising tone.
 A spoken “Okay” marks the end of a recording when speech was detected. A falling tone serves
@@ -162,6 +195,8 @@ Walkie terminal (requires kitty with panel support).
 Run `walkie drafts` to read pending and unconfirmed dictations. The current Claude plugin
 acknowledges each submission. Older plugins leave a local copy. For an unconfirmed native
 Claude dictation, the command shows the path to the recording.
+
+</details>
 
 ## Platforms
 

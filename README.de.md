@@ -7,7 +7,12 @@
 <p align="center"><b>Mit Claude Code über Kopfhörer reden.</b></p>
 
 <p align="center">
-  <img src="docs/media/cast.png" width="760" alt="Walkie">
+  <img src="docs/media/pose-idle.png" height="105" alt="Walkie steht">
+  <img src="docs/media/pose-walk.png" height="105" alt="Walkie läuft">
+  <img src="docs/media/pose-listen.png" height="110" alt="Walkie hört zu">
+  <img src="docs/media/pose-sit.png" height="117" alt="Walkie sitzt auf der Fensterkante">
+  <img src="docs/media/pose-climb.png" height="144" alt="Walkie klettert">
+  <img src="docs/media/pose-sleep.png" height="84" alt="Walkie schläft">
 </p>
 
 Du stößt ein Refactoring an, holst dir einen Kaffee, und auf halbem Weg sagt dein Kopfhörer:
@@ -90,26 +95,44 @@ Spracherkennung (Whisper) und Stimme (Piper) laufen auf deinem Rechner. Details 
 
 ## Installation
 
-**Windows (ohne Git, ohne WSL, ohne Adminrechte):**
-[Walkie.exe](https://github.com/julesintown/walkie/releases/download/launcher/Walkie.exe)
-herunterladen und doppelklicken – oder diese Zeile in PowerShell einfügen:
+Du brauchst [Claude Code](https://claude.com/claude-code). Walkie verbindet sich selbst damit.
+
+### Windows
+
+**[⬇ Walkie.exe herunterladen](https://github.com/julesintown/walkie/releases/download/launcher/Walkie.exe)** und doppelklicken.
+
+Bei der unsignierten exe kann Windows warnen: *Weitere Informationen → Trotzdem ausführen*.
+
+### macOS und Linux
+
+Diese Zeile in ein Terminal einfügen:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/julesintown/walkie/main/install.sh | sh
+```
+
+### Was dann passiert
+
+Die Einrichtung dauert 1–3 Minuten und braucht keine Adminrechte. Sie bringt ein eigenes
+Python, eine Stimme und die Spracherkennung mit, verbindet den Walkie mit Claude Code (auch mit
+dem Code-Tab der Claude-Desktop-App) und legt ihn mit Icon ins Startmenü, in Launchpad bzw. ins
+Anwendungsmenü. Danach öffnet sich **„Erste Schritte“**: Mikro testen, Kopfhörer prüfen, Taste
+anlernen.
+
+Offene Sessions übernehmen mit ihrer Anmeldung auch das Denken des Walkies: Ein eigenes `claude`
+oder eine zweite Anmeldung braucht es nicht. Der Walkie aktualisiert sich beim Start und alle
+paar Stunden selbst von GitHub. Später startest du ihn über das App-Icon oder mit `walkie start`.
+
+<details>
+<summary><b>Weitere Wege zur Installation</b></summary>
+
+**Windows per PowerShell** (wie die exe, installiert nach `%LOCALAPPDATA%\walkie\app`):
 
 ```powershell
 irm https://raw.githubusercontent.com/julesintown/walkie/main/install.ps1 | iex
 ```
 
-Das installiert den Walkie nach `%LOCALAPPDATA%\walkie\app`, richtet ihn ein (1–3 Minuten) und
-verbindet ihn mit Claude Code, auch mit dem Code-Tab der Claude-Desktop-App. Offene Sessions
-übernehmen mit ihrer Anmeldung auch das Denken des Walkies: Ein eigenes `claude` oder eine
-zweite Anmeldung braucht es nicht. Der Walkie aktualisiert sich beim Start und alle paar Stunden
-selbst von GitHub, die exe muss nie ersetzt werden. Bei der unsignierten exe kann Windows
-SmartScreen warnen: *Weitere Informationen → Trotzdem ausführen*.
-
-**Wie eine App starten:** Die Einrichtung legt den Walkie mit seinem Icon ins Startmenü und auf
-den Desktop (Windows), nach `~/Applications`, damit er in Launchpad und Spotlight auftaucht
-(macOS), bzw. ins Anwendungsmenü (Linux). Ein Klick startet ihn oder holt die Figur nach vorne.
-
-Walkie wird in erster Linie für **Claude Code** entwickelt und dort getestet. Öffne eine Claude-Code-Sitzung und gib die folgenden Befehle nacheinander ein.
+**Aus Claude Code heraus**, Befehle nacheinander eingeben:
 
 ```
 /plugin marketplace add julesintown/walkie
@@ -117,16 +140,7 @@ Walkie wird in erster Linie für **Claude Code** entwickelt und dort getestet. �
 /walkie:start
 ```
 
-`/walkie:start` richtet beim ersten Mal alles ein (1–3 Minuten, keine Adminrechte):
-eigene Python-Umgebung, Pakete, eine Stimme und die Spracherkennung. Danach öffnet sich
-**„Erste Schritte“**: Mikro testen, Kopfhörer prüfen, Taste anlernen.
-
-**Kopfhörertasten unter Linux:** Falls Walkie die Medientasten noch nicht lesen kann, öffne
-*Erste Schritte → Tasten freischalten* oder führe `walkie keys unlock` im Terminal aus.
-Dein System fragt einmalig nach Administratorrechten, um die udev-Regel zu installieren.
-Verbinde den Kopfhörer danach bei Bedarf neu. Walkie selbst läuft als normaler Benutzer.
-
-**Aus dem Terminal installieren** (Linux/macOS):
+**Aus einem Git-Klon** (Linux/macOS; aktualisiert mit `git pull`):
 
 ```sh
 git clone https://github.com/julesintown/walkie.git
@@ -134,20 +148,36 @@ cd walkie
 ./install.sh
 ```
 
-Unter Windows im geklonten Ordner `bin\walkie.cmd setup` ausführen. Danach startest du ihn jederzeit einfach mit `walkie`
-(beim ersten Mal richtet das Walkie auch ein). Die Einrichtung lädt bei Bedarf
-Python über [uv](https://github.com/astral-sh/uv). Später startet `walkie start` die Figur erneut.
-Unter Linux/macOS funktioniert im Repo auch `./bin/walkie start`, unter Windows `bin\walkie.cmd start`.
+Unter Windows im geklonten Ordner `bin\walkie.cmd setup` ausführen. Danach startest du ihn
+jederzeit einfach mit `walkie` (beim ersten Mal richtet das Walkie auch ein). Die Einrichtung
+lädt bei Bedarf Python über [uv](https://github.com/astral-sh/uv). Im Repo funktioniert unter
+Linux/macOS auch `./bin/walkie start`, unter Windows `bin\walkie.cmd start`.
 
-Für eine Einrichtung ohne Fenster und Modelldownloads gibt es `walkie setup --no-start --no-assets`.
-Dabei werden die Python-Pakete installiert und geprüft. Beim Start kann Walkie fehlende Stimmen und
-Whisper-Modelle nachladen. Mit `HF_HUB_OFFLINE=1` verwendet Walkie nur lokale Sprachmodelle.
-Ein erneutes `walkie setup` mit Internetzugang lädt sie nach. Fehlende Modelle oder eine fehlende
-Agent-CLI meldet Setup als Warnung. Fehler bei den Pflichtprüfungen führen zum Abbruch. Dieselben
-Prüfungen lassen sich mit `walkie doctor --allow-missing-agent` wiederholen. `walkie doctor` ohne
-Option verlangt zusätzlich die ausgewählte Agent-CLI.
+**Ohne Fenster und Modelldownloads:** `walkie setup --no-start --no-assets` installiert und
+prüft die Python-Pakete. Beim Start kann Walkie fehlende Stimmen und Whisper-Modelle nachladen.
+Mit `HF_HUB_OFFLINE=1` verwendet Walkie nur lokale Sprachmodelle. Ein erneutes `walkie setup`
+mit Internetzugang lädt sie nach. Fehlende Modelle oder eine fehlende Agent-CLI meldet Setup als
+Warnung. Fehler bei den Pflichtprüfungen führen zum Abbruch. Dieselben Prüfungen lassen sich mit
+`walkie doctor --allow-missing-agent` wiederholen. `walkie doctor` ohne Option verlangt
+zusätzlich die ausgewählte Agent-CLI.
 
-**Optionales Codex-CLI-Plugin** für Session-Ereignisse:
+</details>
+
+<details>
+<summary><b>Kopfhörertasten unter Linux</b></summary>
+
+Falls Walkie die Medientasten noch nicht lesen kann, öffne *Erste Schritte → Tasten
+freischalten* oder führe `walkie keys unlock` im Terminal aus. Dein System fragt einmalig nach
+Administratorrechten, um die udev-Regel zu installieren. Verbinde den Kopfhörer danach bei
+Bedarf neu. Walkie selbst läuft als normaler Benutzer.
+
+</details>
+
+<details>
+<summary><b>Codex und andere Agents</b></summary>
+
+Walkie wird in erster Linie für Claude Code entwickelt und dort getestet. Das optionale
+**Codex-CLI-Plugin** liefert Session-Ereignisse:
 
 ```sh
 codex plugin marketplace add julesintown/walkie
@@ -156,6 +186,11 @@ codex plugin add walkie@walkie
 
 Für Sprachgespräche mit Codex in den Walkie-Einstellungen *Hauptagent → Codex* wählen und
 Walkie neu starten. Falls die CLI nach der Freigabe für Plugin-Hooks fragt, diese bestätigen.
+
+</details>
+
+<details>
+<summary><b>Details zum Diktieren</b></summary>
 
 Beim freien Diktieren bestätigt ein Klick den Tastendruck. Sprich nach dem ansteigenden Ton.
 Ein gesprochenes „Okay“ bestätigt das Aufnahmeende bei erkanntem Sprachpegel. Ohne geladene
@@ -166,6 +201,8 @@ Walkie-Terminal (benötigt kitty mit Panel-Unterstützung).
 Mit `walkie drafts` liest du ausstehende und unbestätigte Diktate. Das aktuelle Claude-Plugin
 bestätigt die Annahme jedes Satzes. Bei älteren Plugins bleibt eine lokale Kopie erhalten.
 Bei einer unbestätigten Übergabe im nativen Claude-Diktat zeigt der Befehl den Pfad zur Aufnahme.
+
+</details>
 
 ## Plattformen
 

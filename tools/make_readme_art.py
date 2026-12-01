@@ -11,13 +11,14 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 FIG = ROOT / "figures" / "walkie"
 OUT = ROOT / "docs" / "media"
 
 BG = (243, 239, 230)        # warmes Papier – liest sich auf hellem und dunklem GitHub
+RIM = (246, 243, 236)       # Sticker-Rand
 TICK_MS = 1000 / 60         # AnimData-Dauern sind 1/60-s-Ticks
 ROW = 0                     # Zeile 0: Blick nach links, in allen Sets vorhanden
 
@@ -55,12 +56,6 @@ def union_bbox(imgs: list[Image.Image]) -> tuple[int, int, int, int]:
             max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
-def card(size: tuple[int, int], radius: int = 28) -> Image.Image:
-    im = Image.new("RGBA", size, (0, 0, 0, 0))
-    ImageDraw.Draw(im).rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), radius, fill=BG + (255,))
-    return im
-
-
 def clip(name: str, out: str, height: int = STAGE) -> None:
     fr, durs = frames(name, ROW)
     x0, y0, x1, y1 = union_bbox(fr)
@@ -80,29 +75,33 @@ def clip(name: str, out: str, height: int = STAGE) -> None:
                        duration=ms, loop=0, optimize=True, disposal=1)
 
 
-def cast() -> None:
-    """Eine Reihe Standbilder: wer Walkie ist, auf einen Blick."""
-    picks = [("Idle", 0), ("Walk", 1), ("Listen", 6), ("SitEdge", 0),
-             ("Charge", 4), ("ClimbRest", 2), ("Sleep", 2)]
-    pad, gap = 28, 26
-    tiles = []
-    for name, i in picks:
+def sticker(im: Image.Image, radius: int) -> Image.Image:
+    """Freigestelltes Bild mit hellem, weichem Rand – steht auf hellem und dunklem Grund."""
+    big = Image.new("RGBA", (im.width + 2 * radius, im.height + 2 * radius), (0, 0, 0, 0))
+    big.paste(im, (radius, radius))
+    edge = (big.getchannel("A").point(lambda v: 255 if v > 40 else 0)
+            .filter(ImageFilter.MaxFilter(2 * radius + 1)).filter(ImageFilter.GaussianBlur(1.2)))
+    out = Image.new("RGBA", big.size, RIM + (0,))
+    out.putalpha(edge)
+    out.alpha_composite(big)
+    return out
+
+
+# Einzelne Posen als Sticker fürs README: (Animation, Frame, Datei)
+POSES = [("Idle", 0, "pose-idle"), ("Walk", 1, "pose-walk"), ("Listen", 6, "pose-listen"),
+         ("SitEdge", 0, "pose-sit"), ("ClimbRest", 2, "pose-climb"), ("Sleep", 2, "pose-sleep")]
+
+
+def poses() -> None:
+    for name, i, out in POSES:
         fr, _ = frames(name, ROW)
         f = fr[min(i, len(fr) - 1)]
-        tiles.append(f.crop(f.getbbox()))   # Originalgröße, keine Skalierung
-    h = max(t.height for t in tiles) + 2 * pad
-    w = sum(t.width for t in tiles) + gap * (len(tiles) - 1) + 2 * pad
-    im = card((w, h), 36)
-    x = pad
-    for t in tiles:
-        im.paste(t, (x, h - pad - t.height), t)
-        x += t.width + gap
-    im.save(OUT / "cast.png", optimize=True)
+        sticker(f.crop(f.getbbox()), 6).save(OUT / f"{out}.png", optimize=True)
 
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    cast()
+    poses()
     for name, out in CLIPS:
         clip(name, out)
     for p in sorted(OUT.iterdir()):

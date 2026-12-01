@@ -34,12 +34,8 @@ arr=np.asarray(im).copy(); arr[~keep,3]=0; im=Image.fromarray(arr)
 im=im.crop(im.getbbox())
 
 # Sticker: weicher heller Rand, damit der schwarze Kopf auch auf dunklem Grund steht
-from PIL import ImageFilter
-R=14
-big=Image.new('RGBA',(im.width+2*R,im.height+2*R),(0,0,0,0)); big.paste(im,(R,R))
-edge=big.getchannel('A').point(lambda v:255 if v>40 else 0).filter(ImageFilter.MaxFilter(2*R+1)).filter(ImageFilter.GaussianBlur(1.2))
-sticker=Image.new('RGBA',big.size,(246,243,236,0)); sticker.putalpha(edge)
-sticker.alpha_composite(big)
-W=480
-sticker=sticker.resize((W,round(sticker.height*W/sticker.width)),Image.LANCZOS)
-sticker.save(dst,optimize=True)
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
+from make_readme_art import sticker  # noqa: E402
+out = sticker(im, 14)
+W = 480
+out.resize((W, round(out.height * W / out.width)), Image.LANCZOS).save(dst, optimize=True)
