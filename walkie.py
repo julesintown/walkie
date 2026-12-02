@@ -223,29 +223,64 @@ TONES = {
     False: ((880, 550), 0.09),      # fallend: Aufnahme vorbei
     "click": ((1400,), 0.035),      # Tastendruck angekommen
     "busy": ((330, 330), 0.07),     # Moment noch – gerade beschäftigt
+    "error": ((440, 330), 0.12),    # etwas ist schiefgegangen
+    "done": ((660, 880), 0.09),     # eine Session ist fertig
+    "question": ((550, 740), 0.09), # Walkie stellt eine Frage
+    "unready": ((440, 440), 0.09),  # noch nicht bereit (lädt noch / Mikro liefert nichts)
 }
+
+# Eigene Signaltöne (Kalimba, sounds/*.wav) statt der Sinustöne aus TONES; fehlt eine Datei,
+# klingt der Sinuston. Die WAVs sind leise gemischt (-9 dBFS, Höhen gedämpft) und spielen bei gain 0.35 so.
+SOUNDS = {True: "listen", False: "stop", "error": "error", "done": "done",
+          "question": "question", "unready": "unready"}
+_SOUND_CACHE = {}
+
+
+def _sound(name):
+    """WAV aus sounds/ als (Samples int16, Rate) – einmal geladen, danach aus dem Cache."""
+    if name not in _SOUND_CACHE:
+        import wave
+        import numpy as np
+        try:
+            with wave.open(str(HERE / "sounds" / f"{name}.wav"), "rb") as w:
+                data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+                if w.getnchannels() > 1:
+                    data = data.reshape(-1, w.getnchannels()).mean(axis=1).astype(np.int16)
+                _SOUND_CACHE[name] = (data, w.getframerate())
+        except (OSError, EOFError, wave.Error) as ex:
+            dbg(f"ton {name}: {ex}")
+            _SOUND_CACHE[name] = None
+    return _SOUND_CACHE[name]
 
 
 BT_BEEP_GAIN = 0.12      # Telefonmodus: eigene, meist volle Lautstärke – 0.35 wäre dort grell
 
 
 def beep(up=True, wait=False, gain=0.35):
-    """Signalton (siehe TONES): up=True/False, "click" oder "busy"."""
+    """Signalton: up=True/False (Zuhören an/aus), "click", "busy", "error", "done",
+    "question" oder "unready".
+    Eigene Töne aus SOUNDS, sonst Sinuston aus TONES. Gibt die Dauer in Sekunden zurück."""
     if S.get("WALKIE_MUTED"):                  # stumm: nur die Figur, gar kein Ton
-        return
+        return 0.0
     import numpy as np
-    rate = 22050
-    tones, dur = TONES[up]
-    parts = []
-    for f in tones:
-        t = np.arange(int(rate * dur)) / rate
-        env = np.minimum(1, np.minimum(t, t[::-1]) / 0.01)      # weich ein-/ausblenden
-        parts.append(np.sin(2 * np.pi * f * t) * env * gain)
-    data = (np.concatenate(parts) * 32767).astype(np.int16).tobytes()
+    snd = _sound(SOUNDS[up]) if up in SOUNDS else None
+    if snd is not None:
+        samples, rate = snd
+        data = np.clip(samples * (gain / 0.35), -32768, 32767).astype(np.int16).tobytes()
+    else:
+        rate = 22050
+        tones, dur = TONES[up]
+        parts = []
+        for f in tones:
+            t = np.arange(int(rate * dur)) / rate
+            env = np.minimum(1, np.minimum(t, t[::-1]) / 0.01)      # weich ein-/ausblenden
+            parts.append(np.sin(2 * np.pi * f * t) * env * gain)
+        data = (np.concatenate(parts) * 32767).astype(np.int16).tobytes()
     try:
         audio.play_pcm(data, rate, wait=wait)
     except Exception as ex:  # noqa: BLE001 – ein fehlender Ton darf nichts aufhalten
         dbg(f"ton: {ex}")
+    return len(data) / 2 / rate
 
 
 def clean_spoken(text):
@@ -2091,7 +2126,7 @@ class Walkie(QWidget):
         if self.whisper is not None and hasattr(self.whisper, "warm"):
             self.whisper.warm()                 # entladen (Leerlauf)? Lädt, während du sprichst
         if (answer or STT_MODE != "claude") and self.whisper is None:
-            self.in_thread(beep, "busy")
+            self.in_thread(beep, "unready")
             if time.monotonic() < self.whisper_retry_at:
                 notify(t("Spracherkennung nicht verfügbar. Bitte die Modelldateien mit walkie setup prüfen."))
             else:
@@ -2154,7 +2189,7 @@ class Walkie(QWidget):
         self.last_voice, self.noise = self.rec_start, None
         self.level_timer.start(250)
         self.live_wait = bool(getattr(self, "beep_live", False))
-        self.beep_live = False
+        self.mic_bt, self.beep_live = self.live_wait, False
         if self.live_wait:
             self.in_thread(self._beep_when_live, rec, self.rec_file)
         if STT_MODE == "claude" and not answer:
@@ -2203,7 +2238,7 @@ class Walkie(QWidget):
                 noise = min(float(np.sqrt(np.mean(quiet * quiet))), self.NOISE_MAX)
         try:
             if self.rec_proc is rec:
-                beep(up=True, wait=True, gain=BT_BEEP_GAIN)
+                beep(getattr(self, "start_tone", True), wait=True, gain=BT_BEEP_GAIN)
                 time.sleep(self.BEEP_TAIL)
             if self.rec_proc is rec:
                 mark = rec.data_bytes() // 2 * 2
@@ -2234,8 +2269,10 @@ class Walkie(QWidget):
             # Aufnahmestart ~0,8 s; ein Ton in dieser Zeit geht verloren, und das Mikro ist taub.
             # Dann piept es erst, wenn das Mikro wirklich hört (_beep_when_live).
             self.beep_live = str(self.mic_device or "").startswith("bluez_input")
+            # Antwort auf eine Frage/Freigabe: Frage-Ton statt des normalen Start-Tons
+            self.start_tone = "question" if answer and answer != TALK else True
             if not self.beep_live:
-                beep(up=True, wait=True)           # erst Ton, dann Aufnahme (Ton nicht mit drauf)
+                beep(self.start_tone, wait=True)   # erst Ton, dann Aufnahme (Ton nicht mit drauf)
         except Exception as ex:  # noqa: BLE001
             dbg(f"mikro: {ex}")
         if not self.device_stop.is_set():
@@ -2244,7 +2281,7 @@ class Walkie(QWidget):
     def release_mic(self):
         owner, self.mic_owner = self.mic_owner, None
         if owner is not None and LINUX:
-            self.in_thread(self.headset_audio.release, owner)
+            self.in_thread(self.after_stop, self.headset_audio.release, owner)
 
     def cc_prepare(self, pos, silence):
         """Terminal öffnen und warten, bis Claude bereit ist; dann zuhören (im GUI-Thread)."""
@@ -2439,8 +2476,8 @@ class Walkie(QWidget):
         self.answer_done.set()
         self.set_state("idle")
         self.release_mic()
-        self.in_thread(beep, "busy")
-        self.say_q.put(Speech("Das Mikrofon ist weg. Drück nochmal, wenn es wieder da ist."))
+        self.in_thread(self.error_then_say,
+                       Speech("Das Mikrofon ist weg. Drück nochmal, wenn es wieder da ist."))
 
     def stop_listening(self):
         dbg(f"stop_listening: max Pegel {getattr(self, 'max_rms', 0.0):.4f}")
@@ -2465,10 +2502,19 @@ class Walkie(QWidget):
             owner, self.mic_owner = self.mic_owner, None
             self.in_thread(self.ack_then_finish, rec, rec.data_bytes(), self.rec_file, cut, owner, laps)
             return
-        self.rec_proc.stop()
-        self.rec_proc = None
+        rec, self.rec_proc = self.rec_proc, None
+        if not getattr(self, "mic_bt", False) or (STT_MODE == "claude" and not self.answer_req):
+            rec.stop()            # Kabel/USB/Claude-Diktat: sofort stoppen, Ton nebenher
+            self.stopped = None
+            self.in_thread(beep, False)
+        else:
+            # Stopp-Ton, SOLANGE die Aufnahme noch läuft: danach baut ein Bluetooth-Kopfhörer
+            # den Telefonkanal ab und der Ton geht verloren. Der Ton wird wieder abgeschnitten;
+            # Freigabe und Auswertung warten darauf (after_stop).
+            self.stopped = threading.Event()
+            self.in_thread(self._stop_with_tone, rec, rec.data_bytes() // 2 * 2, self.rec_file,
+                           self.stopped)
         laps.lap("stopp")
-        self.in_thread(beep, False)
         self.set_state("thinking")
         if self.answer_req == TALK:
             self.answer_req = None
@@ -2477,35 +2523,63 @@ class Walkie(QWidget):
             if cut:
                 dbg("reden: zeitlimit erreicht – aufnahme abgeschnitten")
             self.release_mic()
-            self.in_thread(self.talk_pipeline, self.rec_file, cut, heard, laps)
+            self.in_thread(self.after_stop, self.talk_pipeline, self.rec_file, cut, heard, laps)
         elif self.answer_req:
             req, self.answer_req = self.answer_req, None
             self.release_mic()
             if self.pending.get(req, {}).get("via") == "terminal" and not heard:
                 self.pending.pop(req, None)
-                Path(self.rec_file).unlink(missing_ok=True)
+                if self.stopped is None:
+                    Path(self.rec_file).unlink(missing_ok=True)
+                else:                                 # Aufnahme läuft noch für den Stopp-Ton
+                    self.in_thread(self.after_stop, Path(self.rec_file).unlink, True)
                 self.answer_done.set()
                 self.set_state("idle")
                 dbg(f"Codex-Antwortfenster still: {req}")
             else:
                 dbg(f"Aufnahme beendet {req}: {(time.time() - self.rec_start) * 1000:.0f} ms")
-                self.in_thread(self.answer_pipeline, self.rec_file, req)
+                self.in_thread(self.after_stop, self.answer_pipeline, self.rec_file, req)
         elif STT_MODE == "claude":
             owner, self.mic_owner = self.mic_owner, None
             self.in_thread(self.cc_stop, self.rec_file, self.native_started, owner, heard)
         else:
             self.release_mic()
-            self.in_thread(self.pipeline, self.rec_file, self.term_pos())
+            self.in_thread(self.after_stop, self.pipeline, self.rec_file, self.term_pos())
+
+    def stop_gain(self):
+        return BT_BEEP_GAIN if getattr(self, "mic_bt", False) else 0.35
+
+    def _stop_with_tone(self, rec, mark, path, done):
+        try:
+            beep(False, wait=True, gain=self.stop_gain())
+            if getattr(self, "mic_bt", False):
+                self.device_stop.wait(self.BEEP_TAIL)   # Kopfhörer spielt verzögert aus
+        except Exception as ex:  # noqa: BLE001
+            dbg(f"stopp-ton: {ex!r}")
+        finally:
+            try:
+                rec.stop()
+                audio.truncate_wav(path, mark)
+            except Exception as ex:  # noqa: BLE001
+                dbg(f"stopp: {ex!r}")
+            done.set()
+
+    def after_stop(self, fn, *args):
+        """fn erst ausführen, wenn Stopp-Ton und Aufnahme-Ende durch sind."""
+        stopped = getattr(self, "stopped", None)
+        if stopped is not None:
+            stopped.wait(5)
+        fn(*args)
 
     def ack_then_finish(self, rec, mark, path, cut, owner, laps=None):
-        """„Okay“ bei noch laufender Aufnahme, dann stoppen, das „Okay“ wegschneiden,
+        """Stopp-Ton bei noch laufender Aufnahme, dann stoppen, den Ton wegschneiden,
         Kopfhörer zurückschalten (im Hintergrund) und erkennen/zuordnen."""
         # Was vor dem „Okay“ gesagt wurde, steht schon fest: schon jetzt erkennen, während das
         # „Okay“ läuft und der Kopfhörer nachspielt (spart 2-3 s bis zur Antwort).
         early = self.hear_early(path, mark)
         try:
-            dbg("aufnahme ok – bestätige, solange das mikro noch offen ist")
-            self.speak(t("Okay."), event_ts=time.time(), label="Okay-Audio")
+            dbg("aufnahme ok – stopp-ton, solange das mikro noch offen ist")
+            beep(False, wait=True, gain=self.stop_gain())
         except Exception as ex:  # noqa: BLE001
             dbg(f"okay: {ex!r}")
         finally:
@@ -2751,6 +2825,7 @@ class Walkie(QWidget):
             if self.notify_on and hidden:
                 notify(t("{label}: {reason} 😵", label=label, reason=ev.get('reason') or t("Fehler")))
             if S.get("WALKIE_ANNOUNCE_ERROR"):
+                self.in_thread(beep, "error")
                 self.announce(Speech("{who}: Fehler. {reason}", who=who, reason=ev.get('reason') or ''))
         elif kind == "stop" and ev.get("req"):
             self.in_thread(self.on_reply_request, ev, sid, who)
@@ -3069,6 +3144,7 @@ class Walkie(QWidget):
                     dbg(f"reden: vom mikro kommt nichts an ({mic})")
                     notify(t("Vom Mikrofon kommt nichts an: {mic}. Unter Einstellungen → "
                              "Sprache & Modelle kannst du es testen und wechseln.", mic=mic))
+                    beep("unready", wait=True)
                     self.say_q.put(Speech("Vom Mikrofon kommt nichts an. Prüf bitte in den "
                                           "Einstellungen, welches Mikrofon aktiv ist."))
                     return
@@ -3134,7 +3210,7 @@ class Walkie(QWidget):
             if kind == "unclear":                      # Unsinn / Satzfetzen: nichts weiterschicken
                 self.bus.state.emit("idle")
                 self.bus.action.emit("Cringe")
-                self.say_q.put(Speech("Das habe ich nicht verstanden. Sag es bitte nochmal."))
+                self.error_then_say(Speech("Das habe ich nicht verstanden. Sag es bitte nochmal."))
                 return
             if kind == "session" and sid:
                 self.send_voice(sid, router.with_wording(task, text))
@@ -3187,7 +3263,7 @@ class Walkie(QWidget):
         except Exception as ex:  # noqa: BLE001
             dbg(f"reden: {ex!r}")
             self.bus.state.emit("idle")
-            self.say_q.put(Speech("Da ist etwas schiefgegangen."))
+            self.error_then_say(Speech("Da ist etwas schiefgegangen."))
         finally:
             if laps:
                 laps.lap(kind)
@@ -3580,9 +3656,16 @@ class Walkie(QWidget):
         """Antwort einer Session vorlesen – gesprochen oder getippt (lang: zusammengefasst)."""
         if not (self.voice_on and text.strip()):
             return
+        until = time.monotonic() + (beep("done") or 0.0)
         summary = self.summarize(text, request=self.request_of(sid))
         self.heard_from(sid, summary)
+        time.sleep(max(0.0, until - time.monotonic()))     # Ansage nicht über den Ton legen
         self.say_q.put(self.named(sid, who) + summary, speechq.URGENT)
+
+    def error_then_say(self, speech):
+        """Fehler-Ton, dann die Ansage (nicht übereinander)."""
+        beep("error", wait=True)
+        self.say_q.put(speech)
 
     def heard_from(self, sid, text):
         """Merken, was der Nutzer zuletzt von welcher Session gehört hat. Der Router bekommt es
@@ -3867,7 +3950,9 @@ class Walkie(QWidget):
             pass
 
     def announce_done(self, sid, who, text):
+        until = time.monotonic() + (beep("done") or 0.0)
         summary = self.summarize(text, request=self.request_of(sid)) if text else ""
+        time.sleep(max(0.0, until - time.monotonic()))     # Ansage nicht über den Ton legen
         self.announce((self.named(sid, who, Speech(" ist fertig. ")) or Speech("Fertig. ")) + summary,
                       speechq.ROUTINE, key=("done", sid))   # neuere „fertig“ ersetzt ältere
 

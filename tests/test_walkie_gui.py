@@ -455,7 +455,7 @@ class WalkieTest(unittest.TestCase):
             b._beep_when_live(rec, str(path))
         data = path.read_bytes()[44:]
         mark = rec.data_bytes()
-        self.assertEqual(beeps, [()])
+        self.assertEqual(beeps, [(True,)])
         self.assertFalse(b.live_wait)
         self.assertEqual(data[:mark], bytes(mark))         # Ton und Anlauf ausgeblendet
         self.assertNotEqual(data[mark:], bytes(len(data) - mark))
@@ -880,7 +880,8 @@ class WalkieTest(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertEqual(b.state, "listening")
-            self.assertEqual(calls, (["bt"] if ev.LINUX else []) + [("beep", True)])
+            # Antwort auf eine Frage: Frage-Ton statt des normalen Start-Tons
+            self.assertEqual(calls, (["bt"] if ev.LINUX else []) + [("beep", "question")])
             self.assertIsNotNone(b.rec_proc)
         finally:
             b.rec_proc = None
@@ -1151,9 +1152,10 @@ class WalkieTest(unittest.TestCase):
         b.speak = Mock()
         with patch.object(ev, "transcribe", return_value="Leiser Auftrag") as stt, \
                 patch.object(ev.S, "talk_terminal", return_value=True), \
-                patch.object(b, "deliver_terminal") as send:
+                patch.object(b, "deliver_terminal") as send, \
+                patch.object(ev, "beep") as tone:
             b.stop_listening()
-        self.assertEqual(b.speak.call_args.args, ("Okay.",))
+        self.assertEqual(tone.call_args.args, (False,))      # Stopp-Ton statt „Okay“
         stt.assert_called_once()
         self.assertEqual(send.call_args.args[0], "Leiser Auftrag")
 
@@ -1655,6 +1657,27 @@ class WalkieTest(unittest.TestCase):
             self.assertEqual(b.stop_listening.called, cut, kind)
         self.assertTrue(b.free_speech(self.ev.TALK))
         self.assertFalse(b.free_speech(None))
+
+    def test_bluetooth_stop_tone_plays_before_recording_ends(self):
+        """Bluetooth: Stopp-Ton bei noch offener Aufnahme, danach stoppen, dann auswerten."""
+        import time
+        from unittest.mock import Mock, patch
+        b, ev = self.b, self.ev
+        order = []
+        b.rec_start = time.time()
+        b.rec_file = str(TMP / "bt-stop.wav")
+        Path(b.rec_file).write_bytes(ev.audio._wav_header(64) + bytes(64))
+        b.rec_proc = Mock()
+        b.rec_proc.data_bytes.return_value = 64
+        b.rec_proc.stop.side_effect = lambda: order.append("stop")
+        b.answer_req, b.mic_bt = "q", True
+        b.pending["q"] = {"via": "hook"}
+        b.in_thread = lambda f, *a: f(*a)
+        with patch.object(ev, "beep", lambda *a, **k: order.append(("beep",) + a)), \
+                patch.object(type(b), "BEEP_TAIL", 0), \
+                patch.object(b, "answer_pipeline", lambda *a: order.append("auswerten")):
+            b.stop_listening()
+        self.assertEqual(order, [("beep", False), "stop", "auswerten"])
 
     def test_silent_codex_reply_closes_without_another_prompt(self):
         import time
