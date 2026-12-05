@@ -64,6 +64,26 @@ class DuckerTest(unittest.TestCase):
         d.close()
         self.assertEqual(b.calls[-1][0], "restore", "beim Beenden immer zurück")
 
+    def test_refresh_ducks_playback_that_started_while_ducked(self):
+        class Late(FakeBackend):
+            def duck(self, factor, skip=()):
+                self.calls.append(("duck", factor, set(skip)))
+                return {} if not self.calls[1:] else {"spotify": 1}
+        b = Late()
+        d = ducking.Ducker(lambda: 30, backend=b, delay=0.05)
+        d.refresh()                                   # nichts gedrosselt: nichts tun
+        settle(d)
+        self.assertEqual(b.calls, [])
+        d.hold("speak")
+        settle(d)
+        d.refresh()                                   # Musik läuft nach dem Profilwechsel weiter
+        settle(d)
+        self.assertEqual(b.calls[-1], ("duck", 0.3, set()))
+        d.release("speak")
+        settle(d)
+        self.assertEqual(b.calls[-1], ("restore", {"spotify": 1}))
+        d.close()
+
     def test_level_100_means_off(self):
         b = FakeBackend()
         d = ducking.Ducker(lambda: 100, backend=b, delay=0.01)

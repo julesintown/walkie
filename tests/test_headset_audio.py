@@ -46,8 +46,11 @@ class ProfileTest(unittest.TestCase):
         if args == ("get-default-sink",):
             return self.sink
         if args[:3] == ("-f", "json", "list"):
+            sinks = ([] if self.card["active_profile"] == "off" or getattr(self, "no_sink", False)
+                     else [{"name": "bluez_output.AA:BB.1"}])
             return json.dumps({"cards": [self.other, self.card], "source-outputs": self.streams,
-                               "sources": [{"name": "bluez_input.AA:BB.0", "index": 7}]}[args[3]])
+                               "sources": [{"name": "bluez_input.AA:BB.0", "index": 7}],
+                               "sinks": sinks}[args[3]])
         self.assertEqual(args[:2], ("set-card-profile", self.card["name"]))
         self.writes.append(args[2])
         self.card["active_profile"] = args[2]
@@ -98,3 +101,87 @@ class ProfileTest(unittest.TestCase):
         self.manager.close()
         self.assertEqual(self.writes, ["headset-head-unit", "a2dp-sink-sbc"])
         self.assertIsNone(self.manager.prepare("late", None))
+
+
+class ResumeTest(ProfileTest):
+    """Spotify pausiert sich, wenn der Profilwechsel seinen Ausgang wegnimmt."""
+    def setUp(self):
+        super().setUp()
+        self.media = Mock()
+        self.media.playing.return_value = {"spotify"}
+        self.manager = audio.HeadsetAudio(Mock(), Mock(), self.media)
+
+    def wait_resume(self):
+        deadline = time.time() + 2
+        while not self.media.resume.called and time.time() < deadline:
+            time.sleep(0.02)
+
+    def test_players_resume_after_returning_to_a2dp(self):
+        self.manager.prepare("talk", None)
+        self.media.resume.assert_not_called()
+        self.manager.release("talk")
+        self.wait_resume()
+        self.media.resume.assert_called_once_with({"spotify"})
+
+    def test_no_resume_when_nothing_was_playing_or_user_changed_profile(self):
+        self.media.playing.return_value = set()
+        self.manager.prepare("talk", None)
+        self.manager.release("talk")
+        self.media.playing.return_value = {"spotify"}
+        self.manager.prepare("again", None)
+        self.card["active_profile"] = "off"
+        self.manager.release("again")
+        time.sleep(0.3)
+        self.media.resume.assert_not_called()
+
+    def test_next_recording_keeps_the_players_for_later(self):
+        started = []
+
+        class Later:                                  # Fortsetzen erst, wenn der Test es sagt
+            def __init__(self, target, **kw):
+                self.target = target
+
+            def start(self):
+                started.append(self.target)
+        self.manager.prepare("talk", None)
+        self.media.playing.return_value = set()      # pausiert durch den Wechsel
+        with patch.object(audio.threading, "Thread", Later):
+            self.manager.release("talk")
+            self.manager.prepare("next", None)        # nächste Aufnahme kommt dem Fortsetzen zuvor
+            started.pop()()
+            self.media.resume.assert_not_called()
+            self.manager.release("next")
+            started.pop()()
+        self.media.resume.assert_called_once_with({"spotify"})
+
+    def test_missing_music_output_never_resumes_on_the_speakers(self):
+        self.manager.prepare("talk", None)
+        self.no_sink = True
+        with patch.object(audio, "SINK_WAIT", 0.2):
+            self.manager.release("talk")
+        time.sleep(0.2)
+        self.media.resume.assert_not_called()
+
+    def test_media_errors_never_block_the_microphone(self):
+        self.media.playing.side_effect = RuntimeError("busctl hängt")
+        self.assertEqual(self.manager.prepare("talk", None), "bluez_input.AA:BB.0")
+
+
+class SettleTest(ProfileTest):
+    """Walkies Stimme wartet nach der Aufnahme, bis das Headset wieder im Musikprofil ist."""
+    def test_voice_waits_for_the_profile_restore(self):
+        self.assertTrue(self.manager.wait_settled(0))  # nichts offen: sofort
+        self.manager.prepare("talk", None)
+        self.assertTrue(self.manager.wait_settled(0))  # Aufnahme läuft noch: nicht warten
+        self.manager.leave("talk")
+        self.assertFalse(self.manager.wait_settled(0.1))
+        timer = __import__("threading").Timer(0.2, self.manager.release, ["talk"])
+        timer.start()
+        self.assertTrue(self.manager.wait_settled(2))
+        self.assertEqual(self.writes, ["headset-head-unit", "a2dp-sink-sbc"])
+
+    def test_forgotten_release_stops_blocking(self):
+        self.manager.prepare("talk", None)
+        self.manager.leave("talk")
+        with patch.object(audio, "LEAVE_LIMIT", 0.1):
+            self.assertTrue(self.manager.wait_settled(1))

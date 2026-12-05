@@ -658,6 +658,26 @@ def media_tracker():
         time.sleep(1)
 
 
+class ProfileMedia:
+    """Für den Bluetooth-Profilwechsel (Linux): Manche Player (z. B. Spotify) pausieren sich,
+    wenn das Umschalten aufs Headset-Mikro ihren Ausgang wegnimmt. Danach weiterspielen."""
+    def __init__(self, after_resume=lambda: None):
+        self.after_resume = after_resume
+
+    @staticmethod
+    def playing():
+        return {n for n, st in _player_states().items() if st == "Playing"}
+
+    def resume(self, players):
+        states = _player_states()
+        paused = [n for n in players if states.get(n) == "Paused"]   # vom Nutzer gestoppt: "Stopped"
+        for n in paused:
+            _busctl("call", n, _MP, _MPIF, "Play")
+        if paused:
+            dbg(f"media: nach profilwechsel weiter {paused}")
+            self.after_resume()
+
+
 def media_key(name):
     """macOS/Windows: Medientaste ans System senden (pynput), damit Musik weiterläuft wie gewohnt."""
     try:
@@ -863,9 +883,9 @@ class Walkie(QWidget):
         HfpButton.callback = lambda: self.bus.key.emit(
             (S.get("WALKIE_KEYS").get("PLAYPAUSE") or {}).get("press", "talk"))
         self.device_stop = threading.Event()
-        self.headset_audio = HeadsetAudio(HfpButton, dbg)
         import ducking
         self.ducker = ducking.Ducker(lambda: S.get("WALKIE_DUCK"), dbg)
+        self.headset_audio = HeadsetAudio(HfpButton, dbg, ProfileMedia(self.ducker.refresh))
         self.mic_owner = None
         self.key_reader = threading.Thread(target=headset_loop, args=(self.bus, self.device_stop),
                                            daemon=True)
@@ -2281,6 +2301,7 @@ class Walkie(QWidget):
     def release_mic(self):
         owner, self.mic_owner = self.mic_owner, None
         if owner is not None and LINUX:
+            self.headset_audio.leave(owner)
             self.in_thread(self.after_stop, self.headset_audio.release, owner)
 
     def cc_prepare(self, pos, silence):
@@ -2500,6 +2521,8 @@ class Walkie(QWidget):
             cut = time.time() - self.rec_start >= TALK_MAX - 0.5
             self.set_state("thinking")
             owner, self.mic_owner = self.mic_owner, None
+            if owner is not None and LINUX:
+                self.headset_audio.leave(owner)
             self.in_thread(self.ack_then_finish, rec, rec.data_bytes(), self.rec_file, cut, owner, laps)
             return
         rec, self.rec_proc = self.rec_proc, None
@@ -2541,6 +2564,8 @@ class Walkie(QWidget):
                 self.in_thread(self.after_stop, self.answer_pipeline, self.rec_file, req)
         elif STT_MODE == "claude":
             owner, self.mic_owner = self.mic_owner, None
+            if owner is not None and LINUX:
+                self.headset_audio.leave(owner)
             self.in_thread(self.cc_stop, self.rec_file, self.native_started, owner, heard)
         else:
             self.release_mic()
@@ -4032,6 +4057,10 @@ class Walkie(QWidget):
             return
         # Satz für Satz erzeugen und sofort abspielen (Stream an den Player).
         self.stop_flag = False
+        # Gerade beendete Aufnahme: erst zurück ins Musikprofil. Sonst öffnet die Stimme den
+        # Telefon-Ausgang, der beim Umschalten verschwindet, und hängt (Musik bleibt leise).
+        if LINUX and not self.headset_audio.wait_settled():
+            dbg("vorlesen: Headset-Profil noch nicht zurück")
         player = audio.Player(voice.config.sample_rate)
         if not player.ok:
             notify(t("Keine Tonausgabe gefunden 🔇"))

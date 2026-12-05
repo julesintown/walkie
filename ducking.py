@@ -28,8 +28,8 @@ RESTORE_DELAY = 0.8
 
 
 class Backend:
-    def duck(self, factor):
-        """-> Zustand zum Zurückdrehen (beliebig)."""
+    def duck(self, factor, skip=()):
+        """-> Zustand zum Zurückdrehen (dict); Schlüssel in skip sind schon gedrosselt."""
         return None
 
     def restore(self, saved):
@@ -86,11 +86,12 @@ class Pulse(Backend):
     def _close(now, ducked):
         return len(now) == len(ducked) and all(abs(a - b) <= 700 for a, b in zip(now, ducked))
 
-    def duck(self, factor):
+    def duck(self, factor, skip=()):
         saved = {}
         for s in self.streams():
             props = s.get("properties") or {}
-            if (str(props.get("walkie.own", "")).lower() == "true"     # eigene pw-play/pacat
+            if (s["index"] in skip
+                    or str(props.get("walkie.own", "")).lower() == "true"     # eigene pw-play/pacat
                     or self._ours(str(props.get("application.process.id", "")))
                     or s.get("corked")):
                 continue
@@ -155,12 +156,14 @@ class WindowsSessions(Backend):
         except Exception:  # noqa: BLE001 – Prozess schon weg / kein Zugriff
             return False
 
-    def duck(self, factor):
+    def duck(self, factor, skip=()):
         # Erst alle Lautstärken lesen, dann drehen: Sitzungen eines Programms teilen sich oft
         # eine Lautstärke. Läse die zweite schon die gedrosselte, wäre "alt" falsch und die Musik
         # käme nach jedem Satz nur noch auf 30 % zurück.
         found = []
         for key, vol in self._sessions():
+            if key in skip:
+                continue
             try:
                 old = vol.GetMasterVolume()
             except OSError:
@@ -196,9 +199,11 @@ class MacApps(Backend):
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=3)
         return r.stdout.strip() if r.returncode == 0 else ""
 
-    def duck(self, factor):
+    def duck(self, factor, skip=()):
         saved = {}
         for app in self.APPS:
+            if app in skip:
+                continue
             vol = self._osa(f'if application "{app}" is running then tell application "{app}" '
                             f'to get sound volume')
             if vol.isdigit() and int(vol) > 0:
@@ -247,6 +252,11 @@ class Ducker:
             self.holders.discard(reason)
         self.q.put("change")
 
+    def refresh(self):
+        """Neu gestartete Wiedergaben mitdrosseln, falls gerade gedrosselt wird (z. B. Musik,
+        die nach dem Bluetooth-Profilwechsel weiterläuft, während der Walkie spricht)."""
+        self.q.put("refresh")
+
     def close(self, timeout=2):
         with self.lock:
             self.holders.clear()
@@ -263,6 +273,17 @@ class Ducker:
             msg = self.q.get()
             with self.lock:
                 want = bool(self.holders)
+            if msg == "refresh":
+                try:
+                    if want and self.saved is not None and self.backend is not None:
+                        pct = max(0, min(100, int(self.level())))
+                        more = self.backend.duck(pct / 100, skip=self.saved) or {}
+                        self.saved.update(more)
+                        if more:
+                            self.log(f"ducking: {len(more)} weitere Wiedergaben auf {pct} %")
+                except Exception as ex:  # noqa: BLE001
+                    self.log(f"ducking: {ex!r}")
+                continue
             if msg != "close" and not want and self.saved is not None:
                 time.sleep(self.delay)             # Pause zwischen zwei Sätzen abwarten
                 with self.lock:
